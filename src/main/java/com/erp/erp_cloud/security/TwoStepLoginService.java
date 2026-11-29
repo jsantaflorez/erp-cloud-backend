@@ -15,7 +15,6 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -120,11 +119,7 @@ public class TwoStepLoginService {
                 target, null, target.getAuthorities());
         String jwt = tokenProvider.generateToken(authentication);
 
-        Set<String> roles = target.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .filter(auth -> auth.startsWith("ROLE_"))
-                .map(auth -> auth.substring(5))
-                .collect(Collectors.toSet());
+        Set<String> roles = AuthResponse.rolesOf(target.getAuthorities());
 
         log.info("AUTH_SUCCESS | tenant: {} | identityHash: {} | roles: {}",
                 target.getCompanyId(), claims.email().hashCode(), roles.size());
@@ -136,6 +131,7 @@ public class TwoStepLoginService {
                 target.getFullName(),
                 target.getCompanyId(),
                 roles,
+                AuthResponse.permissionsOf(target.getAuthorities()),
                 tokenProvider.getJwtExpirationInMs() / 1000);
     }
 

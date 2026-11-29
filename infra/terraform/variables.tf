@@ -43,11 +43,8 @@ variable "cors_allowed_origins" {
   default     = ""
 }
 
-variable "admin_roles" {
-  description = "Role codes treated as administrators by the backend (app.security.admin-roles)."
-  type        = string
-  default     = "SYS_ADMIN,COMPANY_ADMIN"
-}
+# B2 (2026-11-26): admin_roles removed -- permissions now live in
+# role_permissions (migration V10), not in configuration.
 
 # ---------------------------------------------------------------- database
 variable "db_version" {

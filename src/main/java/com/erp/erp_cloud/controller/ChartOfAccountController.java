@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.*;
 
@@ -30,6 +31,7 @@ import java.util.List;
 @RequestMapping("/api/v1/chart-of-accounts")
 @RequiredArgsConstructor
 @Tag(name = "Chart of Accounts", description = "Endpoints for managing the Accounting Plan (PUC) and account hierarchy")
+@PreAuthorize(Perm.ACCOUNT_PLAN_READ)
 public class ChartOfAccountController {
 
     private final ChartOfAccountService chartOfAccountService;
@@ -43,6 +45,7 @@ public class ChartOfAccountController {
 
 
 
+    @PreAuthorize(Perm.ACCOUNT_PLAN_CREATE)
     @PostMapping
     @Operation(summary = "Create a new accounting account", description = "Registers a new account in the chart of accounts for the current tenant.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "217", description = "Account created successfully")
@@ -60,8 +63,8 @@ public class ChartOfAccountController {
      * Plan de Cuentas is completely empty -- see
      * ChartAccountTemplateImportService for the full design/assumptions.
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.IMPORT_RUN)
     @PostMapping("/import-template")
     @Operation(
             summary = "Import the standard reference PUC as real accounts",
@@ -86,8 +89,8 @@ public class ChartOfAccountController {
      * as plain JSON -- see SiewinPucImportService for the full digit-jump
      * re-derivation, validation and category/nature resolution rules.
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.IMPORT_RUN)
     @PostMapping("/import-siewin")
     @Operation(
             summary = "Import a legacy PUC exported from SIEWIN",
@@ -110,7 +113,7 @@ public class ChartOfAccountController {
      * and whether it is allowed (only while nothing is recorded against
      * the accounts). See ChartOfAccountResetService.
      */
-    @PreAuthorize("@authz.isAdmin()")
+    @PreAuthorize(Perm.COA_RESET)
     @GetMapping("/reset-preview")
     @Operation(summary = "Preview a full chart-of-accounts reset for the current company")
     public ResponseEntity<ApiResponse<com.erp.erp_cloud.dto.ChartOfAccountResetPreviewDTO>> resetPreview() {
@@ -123,7 +126,7 @@ public class ChartOfAccountController {
      * and fails with CHART_OF_ACCOUNTS_RESET_BLOCKED (details = reasons) if
      * any entry, opening balance or closed period uses the accounts.
      */
-    @PreAuthorize("@authz.isAdmin()")
+    @PreAuthorize(Perm.COA_RESET)
     @PostMapping("/reset")
     @Operation(summary = "Delete the whole chart of accounts (only while it has no movements)")
     public ResponseEntity<ApiResponse<com.erp.erp_cloud.dto.ChartOfAccountResetResultDTO>> reset(
@@ -277,6 +280,7 @@ public class ChartOfAccountController {
      * Update existing account details.
      */
 
+    @PreAuthorize(Perm.ACCOUNT_PLAN_UPDATE)
     @PutMapping("/{id}")
     @Operation(summary = "Update an account", description = "Updates the description or properties of an existing account.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Account updated successfully")
@@ -313,6 +317,7 @@ public class ChartOfAccountController {
      * deactivate(); an account with any historical activity must never be
      * hard-deleted, only deactivated.
      */
+    @PreAuthorize(Perm.ACCOUNT_PLAN_UPDATE)
     @PatchMapping("/{id}/deactivate")
     @Operation(summary = "Deactivate account", description = "Performs a logical delete by setting the account as inactive.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Account deactivated successfully")
@@ -328,6 +333,7 @@ public class ChartOfAccountController {
      */
 
 
+    @PreAuthorize(Perm.ACCOUNT_PLAN_UPDATE)
     @PatchMapping("/{id}/activate")
     @Operation(summary = "Activate account", description = "Restores a previously deactivated account to active status.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Account activated successfully")

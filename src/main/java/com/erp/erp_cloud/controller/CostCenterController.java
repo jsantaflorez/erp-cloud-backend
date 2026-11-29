@@ -1,6 +1,8 @@
 package com.erp.erp_cloud.controller;
 
 
+import com.erp.erp_cloud.security.Perm;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.*;
 import com.erp.erp_cloud.service.CostCenterService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,6 +22,7 @@ import java.util.List;
 @RequestMapping("/api/v1/cost-centers")
 @RequiredArgsConstructor
 @Tag(name = "Cost Centers", description = "Endpoints for managing organizational cost centers and hierarchical reporting structures")
+@PreAuthorize(Perm.MASTER_DATA_READ)
 public class CostCenterController {
 
     private final CostCenterService costCenterService;
@@ -79,6 +82,7 @@ public class CostCenterController {
     /**
      * Create a new cost center.
      */
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PostMapping
     @Operation(summary = "Create a new cost center", description = "Registers a new cost center in the system hierarchy.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Cost center created successfully")
@@ -95,6 +99,7 @@ public class CostCenterController {
      * Update an existing cost center.
      */
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PutMapping("/{id}")
     @Operation(summary = "Update an existing cost center", description = "Updates properties of an existing cost center.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Cost center updated successfully")
@@ -112,6 +117,7 @@ public class CostCenterController {
      * Soft delete (Deactivate) a cost center.
      * We use 204 No Content to indicate success without a body.
      */
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @DeleteMapping("/{id}/deactivate")
     @Operation(summary = "Deactivate a cost center", description = "Performs a logical deletion by setting the cost center as inactive.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Cost Center deactivated successfully")
@@ -127,6 +133,7 @@ public class CostCenterController {
      */
 
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PatchMapping("/{id}/activate")
     @Operation(summary = "Activate a cost center", description = "Restores a previously deactivated cost center to active status.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Cost Center activated successfully")

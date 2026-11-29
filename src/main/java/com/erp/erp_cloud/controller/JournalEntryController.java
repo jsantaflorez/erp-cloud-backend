@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.*;
 import com.erp.erp_cloud.service.JournalEntryService;
@@ -31,6 +32,7 @@ import java.time.LocalDate;
 @RequestMapping("/api/v1/journal-entries")
 @RequiredArgsConstructor
 @Tag(name = "Journal Entries", description = "Endpoints for managing accounting vouchers (Comprobantes Contables)")
+@PreAuthorize(Perm.JOURNAL_ENTRY_READ)
 public class JournalEntryController {
 
     /** Bloque A (2026-11-21, F1-03): client key that makes a create safe to repeat. */
@@ -81,6 +83,7 @@ public class JournalEntryController {
      * @param request Journal entry data
      * @return Created journal entry with generated document number
      */
+    @PreAuthorize(Perm.JOURNAL_ENTRY_CREATE)
     @PostMapping
     @Operation(
             summary = "Create journal entry",
@@ -130,12 +133,10 @@ public class JournalEntryController {
      * @param request Updated journal entry data
      * @return Updated journal entry details
      */
-    // Bloque 0.8 (auditoria 2026-11-19, F1-27): administrators only, same
-    // rule as /annul. update() rewrites every line of a posted entry (same
-    // accounting effect as annulling it), so letting any role do it while
-    // annulment is admin-only was an open side door. Temporary until real
-    // per-permission checks (JOURNAL_EDIT, ...) replace @authz.isAdmin().
-    @PreAuthorize("@authz.isAdmin()")
+    // Bloque 0.8 (auditoria 2026-11-19, F1-27): editing a saved entry rewrites
+    // its lines (same accounting effect as annulling it), so it needs its own
+    // permission, held by the Administrador profile only (B2, 2026-11-26).
+    @PreAuthorize(Perm.JOURNAL_ENTRY_UPDATE)
     @PutMapping("/{id}")
     @Operation(
             summary = "Update journal entry",
@@ -334,8 +335,8 @@ public class JournalEntryController {
      * Annulling is the professional way to "cancel" a voucher without deleting it.
      * The document keeps its number but its financial effect is neutralized.
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.JOURNAL_ENTRY_ANNUL)
     @PatchMapping("/{id}/annul")
     @Operation(
             summary = "Annul journal entry",
@@ -366,6 +367,7 @@ public class JournalEntryController {
      * date -- useful for repetitive entries (nomina, arriendo,
      * depreciacion) instead of retyping the same lines every period.
      */
+    @PreAuthorize(Perm.JOURNAL_ENTRY_CREATE)
     @PostMapping("/{id}/duplicate")
     @Operation(
             summary = "Duplicate journal entry",

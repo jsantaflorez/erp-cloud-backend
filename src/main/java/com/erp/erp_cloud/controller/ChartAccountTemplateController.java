@@ -1,5 +1,7 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.ChartAccountTemplateEntryDTO;
 import com.erp.erp_cloud.enums.ChartTemplateType;
@@ -22,6 +24,7 @@ import java.util.List;
 @RequestMapping("/api/v1/chart-account-templates")
 @Tag(name = "Chart Account Templates", description = "Reference PUC templates (Comercial, Solidario) used for account-name suggestions")
 @RequiredArgsConstructor
+@PreAuthorize(Perm.ACCOUNT_PLAN_READ)
 public class ChartAccountTemplateController {
 
     private final ChartAccountTemplateService service;

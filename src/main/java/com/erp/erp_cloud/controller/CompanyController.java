@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.CompanyClosingDefaultsRequest;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/companies")
 @Tag(name = "Companies", description = "Read-only access to the current tenant's own company data")
 @RequiredArgsConstructor
+@PreAuthorize(Perm.ANY_COMPANY_USER)
 public class CompanyController {
 
     private final CompanyService companyService;
@@ -42,8 +44,8 @@ public class CompanyController {
      * accounts, used to pre-fill (never force) the year-end closing
      * screen's dropdowns. Send null for either field to clear it.
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.COMPANY_SETTINGS)
     @PatchMapping("/me/closing-defaults")
     @Operation(
             summary = "Set default Ganancia/Pérdida accounts",
@@ -62,7 +64,7 @@ public class CompanyController {
      * legal document that needs the same logo/signers.
      */
     // C1 (audit 2026-11-02 pattern): administrators only, same as closing-defaults above
-    @PreAuthorize("@authz.isAdmin()")
+    @PreAuthorize(Perm.COMPANY_SETTINGS)
     @PatchMapping("/me/signature-settings")
     @Operation(
             summary = "Set logo and signature-block settings",

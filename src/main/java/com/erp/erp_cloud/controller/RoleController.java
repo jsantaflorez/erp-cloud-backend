@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.RoleOptionDTO;
@@ -19,7 +20,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @Tag(name = "Roles", description = "Roles selectable for the current company's user-management screen")
 // C1 (audit 2026-11-02): user/role administration is administrators only
-@PreAuthorize("@authz.isAdmin()")
+@PreAuthorize(Perm.USER_ADMIN)
 public class RoleController {
 
     private final UserManagementService userManagementService;

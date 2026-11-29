@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.ChangePasswordRequest;
@@ -23,7 +24,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @Tag(name = "Users", description = "Tenant-scoped user administration: who has access to the current company and with which roles")
 // C1 (audit 2026-11-02): user/role administration is administrators only
-@PreAuthorize("@authz.isAdmin()")
+@PreAuthorize(Perm.USER_ADMIN)
 public class UserManagementController {
 
     private final UserManagementService userManagementService;

@@ -1,5 +1,7 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.certificates.WithholdingCertificateData;
 import com.erp.erp_cloud.dto.certificates.WithholdingCertificateParametersDTO;
@@ -28,6 +30,7 @@ import java.util.List;
 @RequestMapping("/api/v1/withholding-certificates")
 @RequiredArgsConstructor
 @Tag(name = "Withholding Certificates", description = "Generates the Certificado de Retencion PDF for a third party/tax year/tax type")
+@PreAuthorize(Perm.REPORT_VIEW)
 public class WithholdingCertificateController {
 
     private final WithholdingCertificateService certificateService;

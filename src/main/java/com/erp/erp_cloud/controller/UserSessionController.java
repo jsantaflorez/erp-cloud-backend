@@ -1,5 +1,7 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.auth.AuthResponse;
 import com.erp.erp_cloud.dto.auth.CompanyOptionDTO;
@@ -44,6 +46,7 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/v1/session")
 @Tag(name = "Session", description = "Active-company switching for multi-tenant accountants")
 @RequiredArgsConstructor
+@PreAuthorize(Perm.ANY_COMPANY_USER)
 public class UserSessionController {
 
     private final UserRepository userRepository;
@@ -115,11 +118,7 @@ public class UserSessionController {
 
         String jwt = tokenProvider.generateToken(newAuthentication);
 
-        Set<String> roles = targetPrincipal.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .filter(auth -> auth.startsWith("ROLE_"))
-                .map(auth -> auth.substring(5))
-                .collect(Collectors.toSet());
+        Set<String> roles = AuthResponse.rolesOf(targetPrincipal.getAuthorities());
 
         long expiresInSeconds = tokenProvider.getJwtExpirationInMs() / 1000;
 
@@ -130,6 +129,7 @@ public class UserSessionController {
                 targetPrincipal.getFullName(),
                 targetPrincipal.getCompanyId(),
                 roles,
+                AuthResponse.permissionsOf(targetPrincipal.getAuthorities()),
                 expiresInSeconds
         );
 
@@ -137,6 +137,23 @@ public class UserSessionController {
                 email.hashCode(), targetCompanyId, roles.size());
 
         return ResponseEntity.ok(ApiResponse.success("Company switched successfully.", authResponse));
+    }
+
+    /**
+     * B2 (2026-11-26): roles and permissions of the current session in the
+     * active company, read from the JWT (no database call). The screen uses it
+     * after a page reload, or for a session opened before permissions were
+     * part of the login payload.
+     */
+    @GetMapping("/permissions")
+    @Operation(summary = "Current session roles and permissions",
+            description = "Role and permission codes of the authenticated user in the active company.")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Set<String>>>> myPermissions() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        java.util.Map<String, Set<String>> data = java.util.Map.of(
+                "roles", AuthResponse.rolesOf(authentication.getAuthorities()),
+                "permissions", AuthResponse.permissionsOf(authentication.getAuthorities()));
+        return ResponseEntity.ok(ApiResponse.success("Session permissions.", data));
     }
 
     private String currentEmail() {

@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.SiewinBalanceImportRequest;
 import com.erp.erp_cloud.dto.SiewinBalanceImportResultDTO;
@@ -34,13 +35,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/journal-entries")
 @RequiredArgsConstructor
 @Tag(name = "Opening Balance Migration", description = "One-off migration of opening/closing balances from the legacy SIEWIN system")
+@PreAuthorize(Perm.IMPORT_RUN)
 public class OpeningBalanceImportController {
 
     private final SiewinBalanceImportService siewinBalanceImportService;
 
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules --
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm) --
     // same gating as the other SIEWIN importers (PUC, Terceros).
-    @PreAuthorize("@authz.isAdmin()")
     @PostMapping("/import-opening-balances-siewin")
     @Operation(
             summary = "Import opening balances from a SIEWIN closing-balance export",
@@ -61,7 +62,6 @@ public class OpeningBalanceImportController {
 
     // NEW (2026-11-18): lets the screen warn that migrating again replaces
     // the existing APERTURA entry completely, manual edits included.
-    @PreAuthorize("@authz.isAdmin()")
     @GetMapping("/opening-balance-status")
     @Operation(summary = "Whether the company already has a live APERTURA opening-balance entry")
     public ResponseEntity<ApiResponse<com.erp.erp_cloud.dto.OpeningBalanceStatusDTO>> openingBalanceStatus() {

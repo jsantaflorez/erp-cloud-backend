@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.SiewinThirdPartyImportRequest;
@@ -30,12 +31,14 @@ import java.util.Map;
 @RequestMapping("/api/v1/third-parties")
 @RequiredArgsConstructor
 @Tag(name = "Third Parties", description = "Management of fiscal entities including customers, vendors, and employees")
+@PreAuthorize(Perm.MASTER_DATA_READ)
 public class ThirdPartyController {
 
     private final ThirdPartyService thirdPartyService;
     private final SiewinThirdPartyImportService siewinThirdPartyImportService;
 
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PostMapping
     @Operation(summary = "Create a new third party", description = "Registers a new entity (Customer, Vendor, or Employee) in the current tenant's database.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Third Party created successfully")
@@ -93,6 +96,7 @@ public class ThirdPartyController {
     }
 
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PutMapping("/{id}")
     @Operation(summary = "Update third party info", description = "Updates contact details, fiscal information, or classification of an existing third party.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Third party updated successfully")
@@ -109,6 +113,7 @@ public class ThirdPartyController {
      * Deactivate a Third Party (Logical delete).
      */
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PatchMapping("/{id}/deactivate")
     @Operation(summary = "Deactivate third party", description = "Logical deletion: sets the entity status to inactive to prevent use in new transactions.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Third Party deactivated successfully")
@@ -120,6 +125,7 @@ public class ThirdPartyController {
 
 
     // ACTIVATE: Uses the helper constructor (data will be null/hidden)
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PatchMapping("/{id}/activate")
     @Operation(summary = "Activate third party", description = "Restores an inactive third party profile to active status.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Third Party activated successfully")
@@ -132,8 +138,8 @@ public class ThirdPartyController {
     // NEW (2026-11-01): legacy third-party migration from SIEWIN
     // (t_terceros). See propuesta-importador-terceros-siewin-2026-10-31.md
     // and SiewinThirdPartyImportService's own javadoc for the full design.
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.IMPORT_RUN)
     @PostMapping("/import-siewin")
     @Operation(summary = "Import third parties from a legacy SIEWIN export",
             description = "Creates third parties in bulk from a parsed SIEWIN t_terceros export (frontend-parsed JSON rows), validating duplicates, document type, derived person type, and municipality code against the precargada cities catalog in a single fail-fast pass.")

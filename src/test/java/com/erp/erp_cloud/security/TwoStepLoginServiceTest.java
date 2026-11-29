@@ -144,6 +144,8 @@ class TwoStepLoginServiceTest {
 
         assertThat(response.companyId()).isEqualTo(COMPANY_ID);
         assertThat(response.roles()).containsExactly("COMPANY_ADMIN");
+        // B2: the permissions of that company travel with the session (without PERM_).
+        assertThat(response.permissions()).containsExactly("JOURNAL_ENTRY_READ");
         assertThat(tokenProvider.extractValidClaims(response.token()).companyId()).isEqualTo(COMPANY_ID);
     }
 

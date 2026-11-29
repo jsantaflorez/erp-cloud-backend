@@ -8,7 +8,6 @@ locals {
     DB_POOL_SIZE           = "5"
     CORS_ALLOWED_ORIGINS   = var.cors_allowed_origins
     TRUST_FORWARDED_FOR    = "true"
-    ADMIN_ROLES            = var.admin_roles
   }
 }
 

@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.certificates.LegalDocumentTemplateRequest;
 import com.erp.erp_cloud.dto.certificates.LegalDocumentTemplateResponseDTO;
@@ -25,7 +26,7 @@ import java.util.List;
 @RequestMapping("/api/v1/legal-document-templates")
 @RequiredArgsConstructor
 @Tag(name = "Legal Document Templates", description = "Per-company editable text templates for legal documents (withholding certificates, etc.)")
-@PreAuthorize("@authz.isAdmin()")
+@PreAuthorize(Perm.COMPANY_SETTINGS)
 public class LegalDocumentTemplateController {
 
     private final LegalDocumentTemplateService templateService;

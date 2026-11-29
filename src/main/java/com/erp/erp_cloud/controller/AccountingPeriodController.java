@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
 import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.AccountingPeriodActionRequest;
 import com.erp.erp_cloud.dto.AccountingPeriodRequest;
@@ -25,6 +26,7 @@ import java.util.List;
 @RequestMapping("/api/v1/accounting-periods")
 @RequiredArgsConstructor
 @Tag(name = "Accounting Periods", description = "Endpoints for managing fiscal periods, including closing and reopening months")
+@PreAuthorize(Perm.JOURNAL_ENTRY_READ)
 public class AccountingPeriodController {
 
     private final AccountingPeriodService service;
@@ -97,8 +99,8 @@ public class AccountingPeriodController {
     /**
      * Closes an accounting period (Monthly close).
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.PERIOD_CLOSE)
     @PostMapping("/{year}/{month}/close")
     @Operation(summary = "Close accounting period")
     public ResponseEntity<ApiResponse<AccountingPeriodResponseDTO>> closePeriod(
@@ -130,8 +132,8 @@ public class AccountingPeriodController {
      * next year's opening-balance snapshot -- see
      * AccountingPeriodService.closeYear for the full algorithm.
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.PERIOD_CLOSE)
     @PostMapping("/{year}/close-year")
     @Operation(summary = "Close fiscal year")
     public ResponseEntity<ApiResponse<AccountingPeriodResponseDTO>> closeYear(
@@ -147,8 +149,8 @@ public class AccountingPeriodController {
     /**
      * Reopens a closed accounting period.
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.PERIOD_REOPEN)
     @PostMapping("/{year}/{month}/reopen")
     @Operation(summary = "Reopen closed period")
     public ResponseEntity<ApiResponse<AccountingPeriodResponseDTO>> reopenPeriod(
@@ -173,8 +175,8 @@ public class AccountingPeriodController {
     /**
      * Reopens a closed fiscal year.
      */
-    // C1 (audit 2026-11-02): administrators only, see AuthorizationRules
-    @PreAuthorize("@authz.isAdmin()")
+    // C1 (audit 2026-11-02) / B2 (2026-11-26): own permission, Administrador profile only (security/Perm)
+    @PreAuthorize(Perm.PERIOD_REOPEN)
     @PostMapping("/{year}/reopen-year")
     @Operation(summary = "Reopen fiscal year", description = "Removes the annual seal. Individual closed months will remain closed.")
     public ResponseEntity<ApiResponse<Void>> reopenYear(

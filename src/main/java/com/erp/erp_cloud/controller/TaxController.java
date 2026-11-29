@@ -1,5 +1,7 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.TaxRequest;
 import com.erp.erp_cloud.dto.TaxResponseDTO;
@@ -19,10 +21,12 @@ import java.util.List;
 @RequestMapping("/api/v1/taxes")
 @Tag(name = "Taxes", description = "Endpoints for managing tax configurations and tenant-specific tax rules")
 @RequiredArgsConstructor
+@PreAuthorize(Perm.MASTER_DATA_READ)
 public class TaxController {
 
     private final TaxService taxService;
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PostMapping
     @Operation(summary = "Create tax", description = "Creates a new tax configuration for the current tenant.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Tax created successfully")
@@ -50,6 +54,7 @@ public class TaxController {
         return ResponseEntity.ok(new ApiResponse<>("Tax retrieved successfully", true, data));
     }
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PutMapping("/{id}")
     @Operation(summary = "Update tax", description = "Updates an existing tax configuration.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Tax updated successfully")
@@ -60,6 +65,7 @@ public class TaxController {
         return ResponseEntity.ok(new ApiResponse<>("Tax updated successfully", true, data));
     }
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PatchMapping("/{id}/deactivate")
     @Operation(summary = "Deactivate tax", description = "Sets the tax status to inactive.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Tax deactivated successfully")
@@ -69,6 +75,7 @@ public class TaxController {
         return ResponseEntity.ok(new ApiResponse<>("Tax deactivated successfully", true, null));
     }
 
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PatchMapping("/{id}/activate")
     @Operation(
             summary = "Activate tax",

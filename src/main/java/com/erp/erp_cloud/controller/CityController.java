@@ -1,5 +1,7 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.CityResponseDTO;
 import com.erp.erp_cloud.service.CityService;
@@ -16,6 +18,7 @@ import java.util.List;
 @RequestMapping("/api/v1/cities")
 @Tag(name = "Cities", description = "Endpoints for retrieving master city configurations and geographic lookup data")
 @RequiredArgsConstructor
+@PreAuthorize(Perm.ANY_COMPANY_USER)
 public class CityController {
 
     private final CityService cityService;

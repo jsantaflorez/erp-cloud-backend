@@ -1,5 +1,7 @@
 package com.erp.erp_cloud.controller;
 
+import com.erp.erp_cloud.security.Perm;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.erp.erp_cloud.dto.ApiResponse;
 import com.erp.erp_cloud.dto.reports.financial.*;
 import com.erp.erp_cloud.enums.TaxCategory;
@@ -24,6 +26,7 @@ import java.time.LocalDate;
 @RequestMapping("/api/v1/reports")
 @RequiredArgsConstructor
 @Tag(name = "Financial Reports", description = "Endpoints for generating accounting books and financial statements (Balance Sheet, Trial Balance, etc.)")
+@PreAuthorize(Perm.REPORT_VIEW)
 public class ReportController {
 
     private final JournalEntryService journalEntryService;
