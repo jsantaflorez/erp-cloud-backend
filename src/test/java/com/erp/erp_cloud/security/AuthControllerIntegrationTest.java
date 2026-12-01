@@ -126,7 +126,7 @@ class AuthControllerIntegrationTest {
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(mockUser));
         when(userRepository.findAccessibleCompaniesByEmail(TEST_EMAIL)).thenReturn(List.of(testCompany()));
 
-        mockMvc.perform(post(LOGIN_URL)
+        mockMvc.perform(post(LOGIN_URL).servletPath(LOGIN_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildLoginRequest(TEST_EMAIL, TEST_PASSWORD))))
                 .andExpect(status().isOk())
@@ -140,7 +140,7 @@ class AuthControllerIntegrationTest {
     void login_Failure_BadCredentials() throws Exception {
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(mockUser));
 
-        mockMvc.perform(post(LOGIN_URL)
+        mockMvc.perform(post(LOGIN_URL).servletPath(LOGIN_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildLoginRequest(TEST_EMAIL, "WrongPassword!"))))
                 .andExpect(status().isUnauthorized());
@@ -152,7 +152,7 @@ class AuthControllerIntegrationTest {
         mockUser.setLockedUntil(LocalDateTime.now().plusMinutes(15));
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(mockUser));
 
-        mockMvc.perform(post(LOGIN_URL)
+        mockMvc.perform(post(LOGIN_URL).servletPath(LOGIN_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildLoginRequest(TEST_EMAIL, TEST_PASSWORD))))
                 .andExpect(status().isUnauthorized());
@@ -164,7 +164,7 @@ class AuthControllerIntegrationTest {
         mockUser.setActive(false);
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(mockUser));
 
-        mockMvc.perform(post(LOGIN_URL)
+        mockMvc.perform(post(LOGIN_URL).servletPath(LOGIN_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildLoginRequest(TEST_EMAIL, TEST_PASSWORD))))
                 .andExpect(status().isUnauthorized());
@@ -176,7 +176,7 @@ class AuthControllerIntegrationTest {
         when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(mockUser));
         when(userRepository.findAccessibleCompaniesByEmail(TEST_EMAIL)).thenReturn(List.of());
 
-        mockMvc.perform(post(LOGIN_URL)
+        mockMvc.perform(post(LOGIN_URL).servletPath(LOGIN_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildLoginRequest(TEST_EMAIL, TEST_PASSWORD))))
                 .andExpect(status().isBadRequest())
@@ -186,7 +186,7 @@ class AuthControllerIntegrationTest {
     @Test
     @DisplayName("Step 1: malformed email -> 400")
     void login_Failure_InvalidEmailFormat() throws Exception {
-        mockMvc.perform(post(LOGIN_URL)
+        mockMvc.perform(post(LOGIN_URL).servletPath(LOGIN_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildLoginRequest("not-an-email", TEST_PASSWORD))))
                 .andExpect(status().isBadRequest());
@@ -195,7 +195,7 @@ class AuthControllerIntegrationTest {
     @Test
     @DisplayName("Step 2 without a pre-session token -> 401 LOGIN_SESSION_EXPIRED")
     void selectCompany_WithoutPreSession() throws Exception {
-        mockMvc.perform(post(SELECT_URL)
+        mockMvc.perform(post(SELECT_URL).servletPath(SELECT_URL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"companyId\": " + TEST_COMPANY_ID + "}"))
                 .andExpect(status().isUnauthorized())
@@ -205,7 +205,7 @@ class AuthControllerIntegrationTest {
     @Test
     @DisplayName("The removed public directory POST /api/auth/companies no longer answers with companies")
     void companiesDirectory_IsGone() throws Exception {
-        mockMvc.perform(post("/api/auth/companies")
+        mockMvc.perform(post("/api/auth/companies").servletPath("/api/auth/companies")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\": \"" + TEST_EMAIL + "\"}"))
                 .andExpect(result -> org.assertj.core.api.Assertions
