@@ -18,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -46,6 +48,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -84,6 +87,7 @@ class TenantIsolationIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private EntityManager em;
+    @Autowired private JdbcTemplate jdbc;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     private RequestMappingHandlerMapping handlerMapping;
@@ -290,6 +294,40 @@ class TenantIsolationIntegrationTest {
         }
         assertThat(checked).as("GET recorridos").isGreaterThan(80);
         assertThat(leaks).as("Respuestas de A con datos de B (status vistos: " + statuses + ")").isEmpty();
+    }
+
+    @Test
+    @DisplayName("B4: la base rechaza referencias a datos de otra compañía (FKs compuestas, V11)")
+    void databaseRejectsCrossCompanyReferences() throws Exception {
+        Long companyAId = em.createQuery("SELECT u.company.id FROM UserRole u WHERE u.user.email = :e", Long.class)
+                .setParameter("e", emailA).getSingleResult();
+        String tokenA = login(emailA, companyAId);
+        Long accountA = account(tokenA, "1", "ACTIVO A", false, null);
+        Map<String, Object> cc = new LinkedHashMap<>();
+        cc.put("code", "ZA01");
+        cc.put("name", "CENTRO A");
+        cc.put("allowsMovement", true);
+        cc.put("active", true);
+        Long costCenterA = data(call(postReq("/api/v1/cost-centers"), cc, tokenA, 201, 200)).path("id").asLong();
+        em.flush();
+
+        // Control: dentro de la misma compañía la base acepta el cambio.
+        assertThat(jdbc.update("UPDATE document_types SET default_account_id = ? WHERE id = ?",
+                bIds.get("account"), bIds.get("documentType"))).isEqualTo(1);
+
+        // Cada registro de B apuntando a un dato de A debe ser rechazado por la base.
+        Object[][] cross = {
+                {"UPDATE taxes SET account_id = ? WHERE id = ?", accountA, bIds.get("tax")},
+                {"UPDATE chart_of_accounts SET parent_id = ? WHERE id = ?", accountA, bIds.get("account")},
+                {"UPDATE document_types SET default_account_id = ? WHERE id = ?", accountA, bIds.get("documentType")},
+                {"UPDATE third_parties SET cost_center_id = ? WHERE id = ?", costCenterA, bIds.get("thirdParty")},
+                {"UPDATE t_companies SET default_gain_account_id = ? WHERE company_id = ?", accountA, companyBId},
+        };
+        for (Object[] c : cross) {
+            assertThatThrownBy(() -> jdbc.update((String) c[0], c[1], c[2]))
+                    .as((String) c[0])
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
     }
 
     // ───────────────────────────── helpers ─────────────────────────────
