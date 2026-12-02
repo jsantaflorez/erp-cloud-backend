@@ -12,10 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Per-IP sliding-window rate limit for the public auth endpoints
@@ -23,9 +19,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * (B1, 2026-11-25: the latter replaced the public /api/auth/companies and keeps
  * its limit, property company-lookup-per-minute).
  *
- * In-memory, so the limit is per application instance. That is enough for
- * a single-server pilot; with several instances behind a load balancer move
- * this to a shared store (Redis/Bucket4j) or to the gateway/WAF.
+ * B5 (2026-12-02, audit F1-26): the counters live in a {@link RateLimitStore}.
+ * The default one is a MySQL table shared by every instance
+ * (JdbcRateLimitStore, migration V13), so Cloud Run no longer has to stay at
+ * a single instance for the limit to hold. Until B5 they lived in this
+ * filter's memory, one map per instance.
  *
  * Behind a reverse proxy set app.security.rate-limit.trust-forwarded-for=true
  * so the client IP comes from X-Forwarded-For instead of the proxy's address.
@@ -46,25 +44,26 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
-    static final long WINDOW_MS = 60_000L;
-    private static final int CLEANUP_THRESHOLD = 10_000;
+    static final long WINDOW_MS = RateLimitStore.WINDOW_MS;
 
     private final ObjectMapper objectMapper;
+    private final RateLimitStore store;
     private final boolean enabled;
     private final int loginPerMinute;
     private final int companyLookupPerMinute;
     private final boolean trustForwardedFor;
     private final int trustedProxyHops;
-    private final Map<String, Deque<Long>> hits = new ConcurrentHashMap<>();
 
     public AuthRateLimitFilter(
             ObjectMapper objectMapper,
+            RateLimitStore store,
             @Value("${app.security.rate-limit.enabled:true}") boolean enabled,
             @Value("${app.security.rate-limit.login-per-minute:5}") int loginPerMinute,
             @Value("${app.security.rate-limit.company-lookup-per-minute:20}") int companyLookupPerMinute,
             @Value("${app.security.rate-limit.trust-forwarded-for:false}") boolean trustForwardedFor,
             @Value("${app.security.rate-limit.trusted-proxy-hops:1}") int trustedProxyHops) {
         this.objectMapper = objectMapper;
+        this.store = store;
         this.enabled = enabled;
         this.loginPerMinute = loginPerMinute;
         this.companyLookupPerMinute = companyLookupPerMinute;
@@ -103,36 +102,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    /** Sliding window: true when this key has fewer than {@code limit} hits in the last minute. */
+    /** True when this key is still within {@code limit} hits in the last minute (see the store). */
     boolean tryAcquire(String key, int limit, long nowMs) {
-        if (hits.size() > CLEANUP_THRESHOLD) {
-            cleanup(nowMs);
-        }
-        Deque<Long> window = hits.computeIfAbsent(key, k -> new ArrayDeque<>());
-        synchronized (window) {
-            prune(window, nowMs);
-            if (window.size() >= limit) {
-                return false;
-            }
-            window.addLast(nowMs);
-            return true;
-        }
-    }
-
-    private void cleanup(long nowMs) {
-        hits.entrySet().removeIf(entry -> {
-            Deque<Long> window = entry.getValue();
-            synchronized (window) {
-                prune(window, nowMs);
-                return window.isEmpty();
-            }
-        });
-    }
-
-    private static void prune(Deque<Long> window, long nowMs) {
-        while (!window.isEmpty() && nowMs - window.peekFirst() >= WINDOW_MS) {
-            window.pollFirst();
-        }
+        return store.tryAcquire(key, limit, nowMs);
     }
 
     String clientIp(HttpServletRequest request) {

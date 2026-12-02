@@ -17,11 +17,11 @@ class AuthRateLimitFilterTest {
     private AuthRateLimitFilter filter(int loginPerMinute) {
         // findAndRegisterModules(): ApiResponse carries an Instant timestamp; the
         // ObjectMapper Spring injects in production already has JavaTimeModule.
-        return new AuthRateLimitFilter(new ObjectMapper().findAndRegisterModules(), true, loginPerMinute, 20, false, 1);
+        return new AuthRateLimitFilter(new ObjectMapper().findAndRegisterModules(), new InMemoryRateLimitStore(), true, loginPerMinute, 20, false, 1);
     }
 
     private AuthRateLimitFilter behindProxies(int hops) {
-        return new AuthRateLimitFilter(new ObjectMapper().findAndRegisterModules(), true, 1, 20, true, hops);
+        return new AuthRateLimitFilter(new ObjectMapper().findAndRegisterModules(), new InMemoryRateLimitStore(), true, 1, 20, true, hops);
     }
 
     @Test

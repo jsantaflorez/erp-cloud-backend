@@ -27,7 +27,10 @@ resource "google_cloud_run_v2_service" "backend" {
 
     scaling {
       min_instance_count = 0
-      max_instance_count = 1 # REQUIRED: the login rate limit lives in memory
+      # B5 (2026-12-02): the login rate limit is shared in MySQL (V13), so more
+      # than one instance is safe. 3 x DB_POOL_SIZE (5) = 15 connections, within
+      # what db-f1-micro accepts.
+      max_instance_count = 3
     }
 
     vpc_access {
