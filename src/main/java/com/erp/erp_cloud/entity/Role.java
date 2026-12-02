@@ -26,9 +26,9 @@ public class Role {
     // TODO: SECURITY-PHASE-3: Create 't_companies_aud' table in MySQL production
 // and switch targetAuditMode to audited to prevent data tampering untraceability.
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "company_id")
+    @JoinColumn(name = "company_id", nullable = false)
     @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
-    private Company company; // null for system-wide roles
+    private Company company; // B4 / V12: every role belongs to one company (no system-wide roles)
 
     @Column(nullable = false)
     private String name;     // e.g., "Contador Senior"

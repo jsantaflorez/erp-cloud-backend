@@ -270,7 +270,9 @@ public class UserManagementService extends TenantAwareService {
         return roleIds.stream().map(roleId -> {
             Role role = roleRepository.findById(roleId)
                     .orElseThrow(() -> new ResourceNotFoundException("Role", roleId));
-            boolean belongsHere = role.getCompany() == null || role.getCompany().getId().equals(companyId);
+            // B4 / V12: no system-wide roles; the database also enforces this
+            // with the composite FK user_roles (company_id, role_id).
+            boolean belongsHere = role.getCompany().getId().equals(companyId);
             if (!belongsHere) {
                 throw new InvalidOperationException(
                         "El rol seleccionado no pertenece a esta compania.", "ROLE_NOT_IN_COMPANY");

@@ -297,7 +297,7 @@ class TenantIsolationIntegrationTest {
     }
 
     @Test
-    @DisplayName("B4: la base rechaza referencias a datos de otra compañía (FKs compuestas, V11)")
+    @DisplayName("B4: la base rechaza referencias a datos de otra compañía (FKs compuestas, V11 y V12)")
     void databaseRejectsCrossCompanyReferences() throws Exception {
         Long companyAId = em.createQuery("SELECT u.company.id FROM UserRole u WHERE u.user.email = :e", Long.class)
                 .setParameter("e", emailA).getSingleResult();
@@ -309,6 +309,8 @@ class TenantIsolationIntegrationTest {
         cc.put("allowsMovement", true);
         cc.put("active", true);
         Long costCenterA = data(call(postReq("/api/v1/cost-centers"), cc, tokenA, 201, 200)).path("id").asLong();
+        Long roleA = em.createQuery("SELECT u.role.id FROM UserRole u WHERE u.user.email = :e", Long.class)
+                .setParameter("e", emailA).getSingleResult();
         em.flush();
 
         // Control: dentro de la misma compañía la base acepta el cambio.
@@ -322,6 +324,7 @@ class TenantIsolationIntegrationTest {
                 {"UPDATE document_types SET default_account_id = ? WHERE id = ?", accountA, bIds.get("documentType")},
                 {"UPDATE third_parties SET cost_center_id = ? WHERE id = ?", costCenterA, bIds.get("thirdParty")},
                 {"UPDATE t_companies SET default_gain_account_id = ? WHERE company_id = ?", accountA, companyBId},
+                {"UPDATE user_roles SET role_id = ? WHERE company_id = ?", roleA, companyBId},
         };
         for (Object[] c : cross) {
             assertThatThrownBy(() -> jdbc.update((String) c[0], c[1], c[2]))
