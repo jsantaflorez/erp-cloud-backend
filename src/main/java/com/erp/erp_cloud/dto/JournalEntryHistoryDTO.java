@@ -1,6 +1,6 @@
 package com.erp.erp_cloud.dto;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.time.LocalDateTime;
 

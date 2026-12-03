@@ -1,6 +1,6 @@
 package com.erp.erp_cloud.security.filter;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
@@ -15,13 +15,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AuthRateLimitFilterTest {
 
     private AuthRateLimitFilter filter(int loginPerMinute) {
-        // findAndRegisterModules(): ApiResponse carries an Instant timestamp; the
-        // ObjectMapper Spring injects in production already has JavaTimeModule.
-        return new AuthRateLimitFilter(new ObjectMapper().findAndRegisterModules(), new InMemoryRateLimitStore(), true, loginPerMinute, 20, false, 1);
+        // Jackson 3 (Spring Boot 4) handles java.time (ApiResponse's Instant) out of the box.
+        return new AuthRateLimitFilter(new ObjectMapper(), new InMemoryRateLimitStore(), true, loginPerMinute, 20, false, 1);
     }
 
     private AuthRateLimitFilter behindProxies(int hops) {
-        return new AuthRateLimitFilter(new ObjectMapper().findAndRegisterModules(), new InMemoryRateLimitStore(), true, 1, 20, true, hops);
+        return new AuthRateLimitFilter(new ObjectMapper(), new InMemoryRateLimitStore(), true, 1, 20, true, hops);
     }
 
     @Test

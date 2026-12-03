@@ -7,8 +7,8 @@ import com.erp.erp_cloud.entity.Role;
 import com.erp.erp_cloud.entity.User;
 import com.erp.erp_cloud.entity.UserRole;
 import com.erp.erp_cloud.enums.TaxRegime;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -171,10 +171,10 @@ class TenantIsolationIntegrationTest {
     /** Two-step login (B1): password, then the company. Returns the access token. */
     private String login(String email, Long companyId) throws Exception {
         JsonNode step1 = call(postReq("/api/auth/login"), Map.of("email", email, "password", PASSWORD), null, 200);
-        String pre = step1.path("preAuthToken").asText();
+        String pre = step1.path("preAuthToken").asString();
         JsonNode step2 = call(postReq("/api/auth/select-company"), Map.of("companyId", companyId), pre, 200);
         assertThat(step2.path("companyId").asLong()).isEqualTo(companyId);
-        return step2.path("token").asText();
+        return step2.path("token").asString();
     }
 
     private void seedCompanyB(String token) throws Exception {
@@ -231,7 +231,7 @@ class TenantIsolationIntegrationTest {
                 Map.of("accountId", otra, "debit", 0, "credit", 100, "description", MARKER + " LINEA 2")));
         JsonNode created = data(call(postReq("/api/v1/journal-entries"), entry, token, 201, 200));
         bIds.put("entry", created.path("id").asLong());
-        bEntryNumber = created.path("documentNumber").asText();
+        bEntryNumber = created.path("documentNumber").asString();
         assertThat(bEntryNumber).isNotBlank();
     }
 

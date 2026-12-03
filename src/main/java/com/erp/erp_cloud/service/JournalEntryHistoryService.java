@@ -6,9 +6,9 @@ import com.erp.erp_cloud.entity.JournalEntry;
 import com.erp.erp_cloud.entity.JournalEntryHistory;
 import com.erp.erp_cloud.repository.JournalEntryHistoryRepository;
 import com.erp.erp_cloud.security.UserPrincipal;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,7 +48,7 @@ public class JournalEntryHistoryService {
         String json;
         try {
             json = objectMapper.writeValueAsString(before);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             // Never edit without a snapshot: fail the whole change instead.
             throw new IllegalStateException("Could not snapshot journal entry " + entry.getId(), e);
         }
@@ -112,7 +112,7 @@ public class JournalEntryHistoryService {
     private JsonNode readSnapshot(JournalEntryHistory row) {
         try {
             return objectMapper.readTree(row.getSnapshot());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.error("Unreadable journal entry snapshot, history id {}", row.getId(), e);
             return null;
         }

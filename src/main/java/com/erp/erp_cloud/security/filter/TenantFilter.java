@@ -6,7 +6,7 @@ import com.erp.erp_cloud.entity.Company;
 import com.erp.erp_cloud.repository.UserRoleRepository;
 import com.erp.erp_cloud.security.UserPrincipal;
 import com.erp.erp_cloud.security.context.TenantContext;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

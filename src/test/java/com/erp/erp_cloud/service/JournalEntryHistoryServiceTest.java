@@ -7,7 +7,7 @@ import com.erp.erp_cloud.entity.JournalEntry;
 import com.erp.erp_cloud.entity.JournalEntryHistory;
 import com.erp.erp_cloud.repository.JournalEntryHistoryRepository;
 import com.erp.erp_cloud.security.UserPrincipal;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +32,7 @@ class JournalEntryHistoryServiceTest {
 
     private final JournalEntryHistoryRepository repository = mock(JournalEntryHistoryRepository.class);
     private final JournalEntryHistoryService service =
-            new JournalEntryHistoryService(repository, new ObjectMapper().findAndRegisterModules());
+            new JournalEntryHistoryService(repository, new ObjectMapper());
 
     @AfterEach
     void tearDown() {
@@ -114,7 +114,7 @@ class JournalEntryHistoryServiceTest {
         List<JournalEntryHistoryDTO> result = service.list(4L, 77L);
 
         assertThat(result).hasSize(1);
-        assertThat(result.get(0).snapshot().get("description").asText()).isEqualTo("Pago arriendo marzo");
-        assertThat(result.get(0).snapshot().get("items").get(0).get("accountCode").asText()).isEqualTo("512010");
+        assertThat(result.get(0).snapshot().get("description").asString()).isEqualTo("Pago arriendo marzo");
+        assertThat(result.get(0).snapshot().get("items").get(0).get("accountCode").asString()).isEqualTo("512010");
     }
 }
