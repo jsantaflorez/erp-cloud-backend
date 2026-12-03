@@ -55,6 +55,9 @@ class AuthControllerIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @MockBean
     private UserRepository userRepository;
 
@@ -64,6 +67,11 @@ class AuthControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        // B5: failed passwords are counted in MySQL for 15-60 minutes; the
+        // wrong-password test of earlier runs must not lock this e-mail.
+        jdbc.update("DELETE FROM auth_login_failures WHERE fail_key IN (?, ?)",
+                LoginAttemptService.accountKey(TEST_EMAIL),
+                LoginAttemptService.ipKey(TEST_EMAIL, "127.0.0.1"));
 
         // 1. Build leaf nodes first to avoid null circular references
 

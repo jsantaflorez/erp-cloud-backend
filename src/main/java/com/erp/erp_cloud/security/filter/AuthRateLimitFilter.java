@@ -1,6 +1,7 @@
 package com.erp.erp_cloud.security.filter;
 
 import com.erp.erp_cloud.dto.ApiResponse;
+import com.erp.erp_cloud.security.ClientIpResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -51,8 +52,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private final boolean enabled;
     private final int loginPerMinute;
     private final int companyLookupPerMinute;
-    private final boolean trustForwardedFor;
-    private final int trustedProxyHops;
+    private final ClientIpResolver clientIpResolver;
 
     public AuthRateLimitFilter(
             ObjectMapper objectMapper,
@@ -67,8 +67,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         this.enabled = enabled;
         this.loginPerMinute = loginPerMinute;
         this.companyLookupPerMinute = companyLookupPerMinute;
-        this.trustForwardedFor = trustForwardedFor;
-        this.trustedProxyHops = Math.max(1, trustedProxyHops);
+        this.clientIpResolver = new ClientIpResolver(trustForwardedFor, trustedProxyHops);
     }
 
     @Override
@@ -107,22 +106,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         return store.tryAcquire(key, limit, nowMs);
     }
 
+    /** Same rule as the failed-login lockout: see ClientIpResolver (B5). */
     String clientIp(HttpServletRequest request) {
-        if (trustForwardedFor) {
-            String forwarded = request.getHeader("X-Forwarded-For");
-            if (forwarded != null && !forwarded.isBlank()) {
-                String[] hops = forwarded.split(",");
-                // Right to left: the entry trustedProxyHops from the end.
-                // A header shorter than that means the request did not come
-                // through all our proxies; fall back to the leftmost entry
-                // we have rather than to nothing.
-                int index = Math.max(0, hops.length - trustedProxyHops);
-                String ip = hops[index].trim();
-                if (!ip.isEmpty()) {
-                    return ip;
-                }
-            }
-        }
-        return request.getRemoteAddr();
+        return clientIpResolver.resolve(request);
     }
 }

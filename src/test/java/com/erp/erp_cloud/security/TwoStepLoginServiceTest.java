@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -110,6 +111,16 @@ class TwoStepLoginServiceTest {
         assertThatThrownBy(() -> tokenProvider.extractValidClaims(response.preAuthToken()))
                 .isInstanceOf(JwtException.class);
         assertThat(tokenProvider.extractPreAuthClaims(response.preAuthToken()).userId()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    @DisplayName("Paso 1 (B5): con demasiados errores desde esa IP no se verifica la contraseña")
+    void start_blocked() {
+        doThrow(new LockedException("blocked")).when(loginAttemptService).assertNotBlocked(EMAIL);
+
+        assertThatThrownBy(() -> service.start(EMAIL, "secreta")).isInstanceOf(LockedException.class);
+        verify(authenticationManager, never()).authenticate(any());
+        verify(loginAttemptService, never()).recordFailure(any());
     }
 
     @Test

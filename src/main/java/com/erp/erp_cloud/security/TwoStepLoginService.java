@@ -57,6 +57,10 @@ public class TwoStepLoginService {
         String email = rawEmail.trim().toLowerCase();
         log.info("AUTH_STEP1_ATTEMPT | identityHash: {}", email.hashCode());
 
+        // B5 (2026-12-02): too many wrong passwords for this e-mail from this IP
+        // (or from everywhere) -> ACCOUNT_LOCKED before the password is checked.
+        loginAttemptService.assertNotBlocked(email);
+
         Authentication authentication;
         try {
             // E-mail alone (no "|companyId"): CustomUserDetailsService loads the
