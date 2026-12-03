@@ -381,6 +381,12 @@ public class WithholdingCertificateService extends TenantAwareService {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
+            // B7 (2026-12-03, audit F1-17): the body and footer are HTML that a
+            // company admin edits. Without this, openhtmltopdf downloads any
+            // <img src>, <link href> or CSS url() in them, so any client could
+            // make the server call internal hosts (blind SSRF). Only data: URIs
+            // (the company logo) are resolved; every other resource is dropped.
+            builder.useUriResolver(WithholdingCertificateService::resolveResourceUri);
             builder.withHtmlContent(html, null);
             builder.toStream(out);
             builder.run();
@@ -388,6 +394,25 @@ public class WithholdingCertificateService extends TenantAwareService {
         } catch (IOException e) {
             throw new IllegalStateException("Could not render withholding certificate PDF.", e);
         }
+    }
+
+    /**
+     * B7: the only resources a certificate may load are inline data: URIs.
+     * Returning null tells openhtmltopdf not to fetch the resource at all.
+     */
+    static String resolveResourceUri(String baseUri, String uri) {
+        if (uri != null && uri.regionMatches(true, 0, "data:", 0, 5)) {
+            return uri;
+        }
+        if (uri != null && !uri.isBlank()) {
+            log.warn("CERTIFICATE_RESOURCE_BLOCKED | scheme: {}", schemeOf(uri));
+        }
+        return null;
+    }
+
+    private static String schemeOf(String uri) {
+        int colon = uri.indexOf(':');
+        return colon > 0 && colon < 12 ? uri.substring(0, colon).toLowerCase(Locale.ROOT) : "relative";
     }
 
     private String renderMustache(String template, Map<String, Object> scope) {

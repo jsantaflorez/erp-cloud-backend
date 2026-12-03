@@ -639,4 +639,49 @@ class WithholdingCertificateServiceTest {
         String row = html.substring(html.indexOf("layout signatures"));
         assertThat(row.indexOf("MIGUEL ANGEL PULIDO ORTEGA")).isLessThan(row.indexOf("</tr>"));
     }
+
+    // ───────── B7 (2026-12-03, audit F1-17): no outbound requests from the PDF ─────────
+
+    @Test
+    @DisplayName("B7: solo se resuelven recursos data:; http, https, file, jar y rutas relativas se descartan")
+    void onlyDataUrisAreResolved() {
+        assertThat(WithholdingCertificateService.resolveResourceUri(null, "data:image/png;base64,iVBORw0KGgo="))
+                .startsWith("data:");
+        assertThat(WithholdingCertificateService.resolveResourceUri(null, "DATA:image/png;base64,AA==")).isNotNull();
+        for (String blocked : List.of("http://169.254.169.254/computeMetadata/v1/", "https://example.com/x.png",
+                "file:///etc/passwd", "jar:file:/app.jar!/application.properties", "ftp://h/x", "logo.png",
+                "//internal-host/x.css")) {
+            assertThat(WithholdingCertificateService.resolveResourceUri(null, blocked)).as(blocked).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("B7: un PDF con <img>, <link> y url() hacia un servidor no le hace ninguna petición")
+    void renderPdfMakesNoOutboundRequests() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger hits = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            hits.incrementAndGet();
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            String html = "<!DOCTYPE html><html><head>"
+                    + "<link rel=\"stylesheet\" href=\"" + base + "/x.css\"/>"
+                    + "<style>body { background-image: url('" + base + "/bg.png'); }</style>"
+                    + "</head><body><p>Certificado</p>"
+                    + "<img src=\"" + base + "/img.png\"/>"
+                    + "</body></html>";
+
+            byte[] pdf = service.renderPdf(html);
+
+            assertThat(new String(pdf, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+            assertThat(hits.get()).as("peticiones recibidas por el servidor").isZero();
+        } finally {
+            server.stop(0);
+        }
+    }
 }
