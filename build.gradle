@@ -1,7 +1,7 @@
 
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.3.2'
+	id 'org.springframework.boot' version '3.5.16' // B6 paso 1 (2026-12-03); paso 2: 4.2
 	id 'io.spring.dependency-management' version '1.1.7'
 }
 
@@ -59,9 +59,11 @@ dependencies {
 
 	// TESTS
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	// Gradle 8.x warns (and 9 fails) when the JUnit launcher is not declared explicitly
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
 	// SWAGGER
-	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.3.0'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.14' // 2.8.x = Spring Boot 3.5
 
     //Hibernate Envers for Automated Auditing
 	implementation 'org.hibernate.orm:hibernate-envers'
