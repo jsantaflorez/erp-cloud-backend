@@ -740,6 +740,7 @@ class JournalEntryServiceTest {
         assertThat(reversal.getEntryDate()).isEqualTo(entry.getEntryDate());
         assertThat(reversal.getReversalOf()).isSameAs(entry);
         assertThat(reversal.isReversal()).isTrue();
+        assertThat(reversal.getOrigin()).isEqualTo(com.erp.erp_cloud.enums.EntryOrigin.SYSTEM); // C1
         assertThat(reversal.getDescription()).isEqualTo("Anulación de FV-1: Posted in error");
         assertThat(reversal.getItems()).hasSize(2);
         assertThat(reversal.getItems().get(0).getAccount()).isSameAs(debitAccount);
@@ -1086,6 +1087,39 @@ class JournalEntryServiceTest {
                     assertThat(ex.getMessage()).contains("annulled");
                     assertThat(ex.getErrorCode()).isEqualTo("ENTRY_ANNULLED_IMMUTABLE");
                 });
+    }
+
+    @Test
+    @DisplayName("C1: an entry posted by another module cannot be edited, annulled or duplicated here")
+    void moduleEntry_isImmutableFromAccounting() {
+        JournalEntry entry = existingEntry(LocalDate.now());
+        entry.setOrigin(com.erp.erp_cloud.enums.EntryOrigin.MODULE);
+        entry.setSourceModule("INVOICING");
+        entry.setSourceDocumentId("FE-1001");
+        entry.setSourceEventType("ISSUED");
+        entry.setSourceVersion(1);
+        when(repository.findById(999L)).thenReturn(Optional.of(entry));
+
+        JournalEntryRequest.DuplicateRequest dup = new JournalEntryRequest.DuplicateRequest();
+        dup.setEntryDate(LocalDate.now());
+
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable call : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                () -> service.update(999L, balancedRequest(entry.getEntryDate())),
+                () -> service.annul(999L, annulmentRequest("x")),
+                () -> service.duplicate(999L, dup))) {
+            assertThatThrownBy(call)
+                    .isInstanceOfSatisfying(InvalidOperationException.class, ex -> {
+                        assertThat(ex.getErrorCode()).isEqualTo("ENTRY_FROM_MODULE_IMMUTABLE");
+                        assertThat(ex.getMessage()).contains("INVOICING");
+                    });
+        }
+        verify(repository, never()).save(any(JournalEntry.class));
+    }
+
+    @Test
+    @DisplayName("C1: a new entry is MANUAL by default")
+    void origin_defaults() {
+        assertThat(new JournalEntry().getOrigin()).isEqualTo(com.erp.erp_cloud.enums.EntryOrigin.MANUAL);
     }
 
     @Test

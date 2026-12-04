@@ -492,6 +492,7 @@ public class SiewinBalanceImportService extends TenantAwareService {
         entry.setDocumentType(docType);
         entry.setEntryDate(LocalDate.of(closingYear, 12, 31));
         entry.setDescription("Apertura de Saldos (Migración SIEWIN) " + closingYear);
+        entry.setOrigin(com.erp.erp_cloud.enums.EntryOrigin.SYSTEM); // C1 (F2-01)
         entry.setCompany(entityManager.getReference(Company.class, companyId));
 
         Long nextNumber = documentTypeService.getNextConsecutive(docType.getId());

@@ -47,6 +47,8 @@ public class JournalEntryResponseDTO {
     private String reversalDocumentNumber;
     private Long reversalOfEntryId;
     private String reversalOfDocumentNumber;
+    // C1 (2026-12-03): MANUAL, SYSTEM or MODULE (see EntryOrigin).
+    private String origin;
     private List<ItemResponse> items;
 
     @Data

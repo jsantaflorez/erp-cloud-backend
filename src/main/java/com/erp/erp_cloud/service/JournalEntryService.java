@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.enums.EntryOrigin;
 import com.erp.erp_cloud.dto.*;
 import com.erp.erp_cloud.dto.reports.financial.TrialBalanceLineDetailed;
 import com.erp.erp_cloud.dto.reports.financial.TrialBalanceReportDetailed;
@@ -349,6 +350,7 @@ public class JournalEntryService extends TenantAwareService {
         accountingPeriodService.validateDateIsOpen(entry.getEntryDate(), companyId);
 
         // 3. STATE VALIDATION
+        rejectIfFromModule(entry);
         if (entry.isAnnulled()) {
             throw new InvalidOperationException(
                     "Journal entry is already annulled.", "ENTRY_ALREADY_ANNULLED");
@@ -398,6 +400,21 @@ public class JournalEntryService extends TenantAwareService {
      * the reserved type create() refuses, and its lines are a mirror of an
      * entry that was already validated when it was posted.
      */
+    /**
+     * C1 (2026-12-03, F2-01): an entry posted by another module (invoice,
+     * receipt...) mirrors one of that module's documents. Editing, annulling
+     * or duplicating it here would make the ledger and the document diverge;
+     * it is changed only from its module (e.g. a credit note).
+     */
+    private static void rejectIfFromModule(JournalEntry entry) {
+        if (entry.getOrigin() == EntryOrigin.MODULE) {
+            throw new InvalidOperationException(
+                    "This entry was posted by the " + entry.getSourceModule()
+                            + " module and can only be changed from there.",
+                    "ENTRY_FROM_MODULE_IMMUTABLE");
+        }
+    }
+
     private JournalEntry buildReversalEntry(JournalEntry original, String reason, Long companyId) {
         DocumentType docType = docTypeService.findOrCreateReversalDocumentType(companyId);
 
@@ -406,6 +423,7 @@ public class JournalEntryService extends TenantAwareService {
         reversal.setDocumentType(docType);
         reversal.setEntryDate(original.getEntryDate());
         reversal.setReversalOf(original);
+        reversal.setOrigin(EntryOrigin.SYSTEM); // C1 (F2-01)
 
         Long nextNumber = docTypeService.getNextConsecutive(docType.getId());
         reversal.setConsecutive(nextNumber);
@@ -471,6 +489,7 @@ public class JournalEntryService extends TenantAwareService {
         // An annulled entry is not a model to repeat (and entries annulled
         // before V9, or by a system process, have all-zero lines). Blocked
         // with a clear message.
+        rejectIfFromModule(source);
         if (source.isAnnulled()) {
             throw new InvalidOperationException(
                     "An annulled journal entry cannot be duplicated.", "CANNOT_DUPLICATE_ANNULLED_ENTRY");
@@ -564,6 +583,7 @@ public class JournalEntryService extends TenantAwareService {
         // editing it here would silently undo that neutralization and
         // corrupt the audit trail. Mirrors the guard annul() already
         // applies to itself.
+        rejectIfFromModule(existingEntry);
         if (existingEntry.isAnnulled()) {
             throw new InvalidOperationException(
                     "Cannot edit an annulled journal entry.", "ENTRY_ANNULLED_IMMUTABLE");
@@ -1238,6 +1258,7 @@ public class JournalEntryService extends TenantAwareService {
             dto.setReversalOfEntryId(entry.getReversalOf().getId());
             dto.setReversalOfDocumentNumber(entry.getReversalOf().getDocumentNumber());
         }
+        dto.setOrigin(entry.getOrigin() == null ? null : entry.getOrigin().name());
 
         List<JournalEntryResponseDTO.ItemResponse> items = entry.getItems().stream()
                 .map(item -> {

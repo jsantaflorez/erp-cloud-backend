@@ -91,6 +91,26 @@ public class  JournalEntry extends BaseEntity implements Serializable {
     @Column(name = "idempotency_key", length = 64)
     private String idempotencyKey;
 
+    // C1 (2026-12-03, F2-01, V16): where the entry came from. MANUAL by
+    // default; the system processes set SYSTEM; another module sets MODULE
+    // plus the source_* columns, unique per company, so the same event of
+    // the same document can never be posted twice.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 10)
+    private com.erp.erp_cloud.enums.EntryOrigin origin = com.erp.erp_cloud.enums.EntryOrigin.MANUAL;
+
+    @Column(name = "source_module", length = 30)
+    private String sourceModule;
+
+    @Column(name = "source_document_id", length = 64)
+    private String sourceDocumentId;
+
+    @Column(name = "source_event_type", length = 40)
+    private String sourceEventType;
+
+    @Column(name = "source_version")
+    private Integer sourceVersion;
+
     // Bloque A fase 3 (2026-11-24, V9): annulment by reverse. On the
     // ORIGINAL, reversalEntry is the ANULACION entry that cancels it; on the
     // REVERSE, reversalOf is the original. Excluded from equals/hashCode:
