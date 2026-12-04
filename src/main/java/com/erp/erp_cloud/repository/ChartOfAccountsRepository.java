@@ -77,6 +77,9 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
 
     boolean existsByParent(ChartOfAccounts parent);
 
+    // 2026-12-04: an account with active sub-accounts cannot be deactivated.
+    boolean existsByParentAndActiveTrue(ChartOfAccounts parent);
+
     /**
      * Retrieves the complete catalog for a company with pagination.
      * @deprecated Use findAllByCompany(companyId, pageable) from TenantAwareRepository instead.

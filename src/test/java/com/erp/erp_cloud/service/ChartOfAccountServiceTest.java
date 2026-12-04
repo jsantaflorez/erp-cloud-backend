@@ -386,6 +386,19 @@ class ChartOfAccountServiceTest {
     // ============================================================
 
     @Test
+    @DisplayName("deactivate() refuses a group account that still has active sub-accounts")
+    void deactivate_withActiveChildren_throws() {
+        ChartOfAccounts group = existingAccount(1L, "1", (byte) 1, false, AccountClass.ASSET, null);
+        when(repository.findByIdAndCompany(1L, COMPANY_ID)).thenReturn(Optional.of(group));
+        when(repository.existsByParentAndActiveTrue(group)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.deactivate(1L))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("ACCOUNT_HAS_ACTIVE_CHILDREN"));
+        assertThat(group.isActive()).isTrue();
+    }
+
+    @Test
     @DisplayName("activate() refuses to activate an account whose parent is inactive")
     void activate_parentInactive_throws() {
         ChartOfAccounts parent = existingAccount(1L, "1", (byte) 1, false, AccountClass.ASSET, null);

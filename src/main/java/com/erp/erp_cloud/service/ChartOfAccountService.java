@@ -290,10 +290,14 @@ public class ChartOfAccountService extends TenantAwareService {
 
         ChartOfAccounts account = findEntityById(id);
 
-        // Log warning if deactivating a parent — children may be orphaned operationally
-        if (repository.existsByParent(account)) {
-            log.warn("Deactivating account with children | code: {} | tenant: {} | " +
-                    "Consider deactivating children first.", account.getCode(), currentTenantId());
+        // BUSINESS RULE (2026-12-04): same as cost centers -- a group account
+        // cannot be deactivated while any of its sub-accounts is still active
+        // (deactivate from the bottom up; activate() requires the parent active).
+        if (repository.existsByParentAndActiveTrue(account)) {
+            throw new InvalidOperationException(String.format(
+                    "No se puede desactivar la cuenta %s: tiene subcuentas activas. Desactívelas primero.",
+                    account.getCode()),
+                    "ACCOUNT_HAS_ACTIVE_CHILDREN");
         }
 
         account.setActive(false);
