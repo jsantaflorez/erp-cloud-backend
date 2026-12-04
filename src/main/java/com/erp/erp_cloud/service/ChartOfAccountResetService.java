@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.ChartOfAccountResetPreviewDTO;
 import com.erp.erp_cloud.dto.ChartOfAccountResetRequest;
 import com.erp.erp_cloud.dto.ChartOfAccountResetResultDTO;
@@ -98,6 +101,9 @@ public class ChartOfAccountResetService extends TenantAwareService {
 
         log.warn("CHART_OF_ACCOUNTS_RESET | tenant: {} | user: {} | accountsDeleted: {} | taxesDeleted: {} | documentTypesCleared: {} | companyDefaultsCleared: {}",
                 companyId, username, accountsDeleted, taxesDeleted, documentTypesCleared, companyDefaultsCleared);
+        audit(AuditEvent.of(AuditAction.DELETE, AuditEntity.CHART_OF_ACCOUNTS, null, "Plan de cuentas completo")
+                .withSummary("Plan de cuentas borrado: " + accountsDeleted + " cuentas, " + taxesDeleted
+                        + " impuestos, " + documentTypesCleared + " tipos de documento sin cuenta por defecto"));
         return new ChartOfAccountResetResultDTO(accountsDeleted, documentTypesCleared, companyDefaultsCleared, taxesDeleted);
     }
 

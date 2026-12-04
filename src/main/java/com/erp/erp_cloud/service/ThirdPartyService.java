@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.ThirdPartyRequest;
 import com.erp.erp_cloud.dto.ThirdPartyResponseDTO;
 import com.erp.erp_cloud.entity.City;
@@ -64,6 +67,8 @@ public class ThirdPartyService extends TenantAwareService {
         mapRequestToEntity(request, thirdParty, companyId);
 
         ThirdParty saved = thirdPartyRepository.save(thirdParty);
+        audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.THIRD_PARTY, saved.getId(),
+                saved.getDocumentNumber() + " " + saved.getLegalDisplayName()).withAfter(mapToResponseDTO(saved)));
         log.info("Third party created successfully with id: {} and document: {}",
                 saved.getId(), saved.getDocumentNumber());
 
@@ -194,6 +199,8 @@ public class ThirdPartyService extends TenantAwareService {
         // Save all at once
         List<ThirdParty> saved = thirdPartyRepository.saveAll(entities);
         log.info("Successfully created {} third parties in bulk", saved.size());
+        audit(AuditEvent.of(AuditAction.IMPORT, AuditEntity.THIRD_PARTY, null, "Carga masiva")
+                .withSummary("Terceros creados en lote: " + saved.size()));
 
         return saved.stream().map(this::mapToResponseDTO).toList();
     }
@@ -225,6 +232,7 @@ public class ThirdPartyService extends TenantAwareService {
         log.debug("Updating third party id: {} under tenant ID: {}", id, companyId);
 
         ThirdParty existing = findEntityById(id);
+        ThirdPartyResponseDTO beforeEdit = mapToResponseDTO(existing);
 
         // --- IDENTIFICATION SHIELD WITH AUDIT LOG ---
         if (!existing.getDocumentNumber().equals(request.getDocumentNumber())) {
@@ -247,6 +255,9 @@ public class ThirdPartyService extends TenantAwareService {
         mapRequestToEntity(request, existing, companyId);
 
         ThirdParty updated = thirdPartyRepository.save(existing);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.THIRD_PARTY, updated.getId(),
+                updated.getDocumentNumber() + " " + updated.getLegalDisplayName())
+                .withBefore(beforeEdit).withAfter(mapToResponseDTO(updated)));
         log.info("Third party {} updated successfully", id);
 
         return mapToResponseDTO(updated);
@@ -270,6 +281,8 @@ public class ThirdPartyService extends TenantAwareService {
         // (fk_jei_tenant_third_party, no ON DELETE CASCADE).
         tp.setActive(false);
         thirdPartyRepository.save(tp);
+        audit(AuditEvent.of(AuditAction.DEACTIVATE, AuditEntity.THIRD_PARTY, tp.getId(),
+                tp.getDocumentNumber() + " " + tp.getLegalDisplayName()));
 
         log.info("Third party {} deactivated successfully", id);
     }
@@ -280,6 +293,8 @@ public class ThirdPartyService extends TenantAwareService {
         ThirdParty tp = findEntityById(id);
         tp.setActive(true);
         thirdPartyRepository.save(tp);
+        audit(AuditEvent.of(AuditAction.ACTIVATE, AuditEntity.THIRD_PARTY, tp.getId(),
+                tp.getDocumentNumber() + " " + tp.getLegalDisplayName()));
 
         log.info("Third party {} activated successfully", id);
     }

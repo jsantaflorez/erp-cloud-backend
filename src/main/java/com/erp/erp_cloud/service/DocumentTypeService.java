@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.DocumentTypeRequest;
 import com.erp.erp_cloud.dto.DocumentTypeResponseDTO;
 import com.erp.erp_cloud.entity.DocumentType;
@@ -82,7 +85,11 @@ public class DocumentTypeService extends TenantAwareService {
 
         mapRequestToEntity(entity, request, companyId);
 
-        return mapToResponseDTO(repository.save(entity));
+        DocumentType saved = repository.save(entity);
+        DocumentTypeResponseDTO created = mapToResponseDTO(saved);
+        audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.DOCUMENT_TYPE, saved.getId(),
+                saved.getCode() + " " + saved.getName()).withAfter(created));
+        return created;
     }
 
     // =====================================================
@@ -111,8 +118,13 @@ public class DocumentTypeService extends TenantAwareService {
             throw new DuplicateResourceException("DocumentType", "code", request.getCode());
         }
 
+        DocumentTypeResponseDTO beforeEdit = mapToResponseDTO(existing);
         mapRequestToEntity(existing, request, companyId);
-        return mapToResponseDTO(repository.save(existing));
+        DocumentType saved = repository.save(existing);
+        DocumentTypeResponseDTO afterEdit = mapToResponseDTO(saved);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.DOCUMENT_TYPE, saved.getId(),
+                saved.getCode() + " " + saved.getName()).withBefore(beforeEdit).withAfter(afterEdit));
+        return afterEdit;
     }
 
     /**
@@ -129,11 +141,13 @@ public class DocumentTypeService extends TenantAwareService {
     }
 
     @Transactional(readOnly = true)
-    public List<DocumentTypeResponseDTO> listAll() {
+    public List<DocumentTypeResponseDTO> listAll(boolean includeInactive) {
         Long companyId = currentTenantId();
-        log.debug("Listing all active document types for company ID: {}", companyId);
+        log.debug("Listing document types (includeInactive={}) for company ID: {}", includeInactive, companyId);
 
-        return repository.findByCompanyIdAndActiveTrue(companyId)
+        return (includeInactive
+                        ? repository.findByCompanyIdOrderByCodeAsc(companyId)
+                        : repository.findByCompanyIdAndActiveTrue(companyId))
                 .stream()
                 .map(this::mapToResponseDTO)
                 .collect(Collectors.toList());
@@ -195,6 +209,8 @@ public class DocumentTypeService extends TenantAwareService {
         DocumentType entity = findById(id);
         entity.setActive(false);
         repository.save(entity);
+        audit(AuditEvent.of(AuditAction.DEACTIVATE, AuditEntity.DOCUMENT_TYPE, entity.getId(),
+                entity.getCode() + " " + entity.getName()));
 
         log.info("Document type {} deactivated successfully", id);
     }
@@ -206,6 +222,8 @@ public class DocumentTypeService extends TenantAwareService {
         DocumentType entity = findById(id);
         entity.setActive(true);
         repository.save(entity);
+        audit(AuditEvent.of(AuditAction.ACTIVATE, AuditEntity.DOCUMENT_TYPE, entity.getId(),
+                entity.getCode() + " " + entity.getName()));
 
         log.info("Document type {} activated successfully", id);
     }
@@ -227,8 +245,14 @@ public class DocumentTypeService extends TenantAwareService {
         }
 
 
+        Long previousConsecutive = existing.getCurrentConsecutive();
         existing.setCurrentConsecutive(newConsecutive);
         repository.save(existing);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.DOCUMENT_TYPE, existing.getId(),
+                        existing.getCode() + " " + existing.getName())
+                .withSummary("Ajuste de consecutivo")
+                .withBefore(java.util.Map.of("currentConsecutive", previousConsecutive))
+                .withAfter(java.util.Map.of("currentConsecutive", newConsecutive)));
 
         log.info("Consecutive reset successfully for document type {}", id);
     }

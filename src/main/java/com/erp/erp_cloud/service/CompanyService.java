@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.CompanyClosingDefaultsRequest;
 import com.erp.erp_cloud.dto.CompanyResponseDTO;
 import com.erp.erp_cloud.dto.CompanySignatureSettingsRequest;
@@ -84,6 +87,7 @@ public class CompanyService extends TenantAwareService {
         Long companyId = currentTenantId();
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", companyId));
+        CompanyResponseDTO beforeEdit = getCurrentCompany();
 
         ChartOfAccounts gain = resolveEquityAccountOrNull(request.getDefaultGainAccountId(), companyId);
         ChartOfAccounts loss = resolveEquityAccountOrNull(request.getDefaultLossAccountId(), companyId);
@@ -108,7 +112,10 @@ public class CompanyService extends TenantAwareService {
         company.setDefaultLossAccount(loss);
 
         companyRepository.save(company);
-        return getCurrentCompany();
+        CompanyResponseDTO afterEdit = getCurrentCompany();
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.COMPANY, companyId, company.getLegalName())
+                .withSummary("Cuentas de cierre por defecto").withBefore(beforeEdit).withAfter(afterEdit));
+        return afterEdit;
     }
 
     // NEW (2026-11-09): logo + signature-block settings for legal
@@ -133,6 +140,7 @@ public class CompanyService extends TenantAwareService {
         Long companyId = currentTenantId();
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", companyId));
+        CompanyResponseDTO beforeEdit = getCurrentCompany();
 
         String logoDataUrl = validateLogoOrNull(request.getLogoDataUrl());
 
@@ -147,7 +155,10 @@ public class CompanyService extends TenantAwareService {
         company.setSigner2ProfessionalLicense(blankToNull(request.getSigner2ProfessionalLicense()));
 
         companyRepository.save(company);
-        return getCurrentCompany();
+        CompanyResponseDTO afterEdit = getCurrentCompany();
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.COMPANY, companyId, company.getLegalName())
+                .withSummary("Logo y firmantes").withBefore(beforeEdit).withAfter(afterEdit));
+        return afterEdit;
     }
 
     private String validateLogoOrNull(String logoDataUrl) {

@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service.certificates;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.certificates.LegalDocumentTemplateRequest;
 import com.erp.erp_cloud.dto.certificates.LegalDocumentTemplateResponseDTO;
 import com.erp.erp_cloud.entity.LegalDocumentTemplate;
@@ -59,12 +62,18 @@ public class LegalDocumentTemplateService extends TenantAwareService {
                     created.setTemplateKey(templateKey);
                     return created;
                 });
+        boolean isNew = entity.getId() == null;
+        LegalDocumentTemplateResponseDTO beforeEdit = isNew ? null : toResponse(entity);
         entity.setName(request.getName());
         entity.setDocumentTitle(request.getDocumentTitle());
         entity.setBodyHtml(request.getBodyHtml());
         entity.setFooterHtml(request.getFooterHtml());
         entity.setActive(true);
-        return toResponse(repository.save(entity));
+        LegalDocumentTemplate saved = repository.save(entity);
+        LegalDocumentTemplateResponseDTO afterEdit = toResponse(saved);
+        audit(AuditEvent.of(isNew ? AuditAction.CREATE : AuditAction.UPDATE, AuditEntity.LEGAL_TEMPLATE,
+                saved.getId(), templateKey + " " + saved.getName()).withBefore(beforeEdit).withAfter(afterEdit));
+        return afterEdit;
     }
 
     private void requireKnownKey(String templateKey) {

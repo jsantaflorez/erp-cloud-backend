@@ -1,5 +1,9 @@
 package com.erp.erp_cloud.security;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
+import com.erp.erp_cloud.audit.AuditLogService;
 import com.erp.erp_cloud.dto.auth.AuthResponse;
 import com.erp.erp_cloud.dto.auth.CompanyOptionDTO;
 import com.erp.erp_cloud.dto.auth.PreAuthResponse;
@@ -51,6 +55,7 @@ public class TwoStepLoginService {
     private final UserRepository userRepository;
     private final LoginAttemptService loginAttemptService;
     private final CustomUserDetailsService userDetailsService;
+    private final AuditLogService auditLogService;
 
     @Transactional(readOnly = true)
     public PreAuthResponse start(String rawEmail, String password) {
@@ -59,7 +64,12 @@ public class TwoStepLoginService {
 
         // B5 (2026-12-02): too many wrong passwords for this e-mail from this IP
         // (or from everywhere) -> ACCOUNT_LOCKED before the password is checked.
-        loginAttemptService.assertNotBlocked(email);
+        try {
+            loginAttemptService.assertNotBlocked(email);
+        } catch (LockedException ex) {
+            auditLogin(AuditAction.LOGIN_BLOCKED, null, null, email, "Ingreso bloqueado por intentos fallidos");
+            throw ex;
+        }
 
         Authentication authentication;
         try {
@@ -70,6 +80,7 @@ public class TwoStepLoginService {
                     new UsernamePasswordAuthenticationToken(email, password));
         } catch (BadCredentialsException ex) {
             loginAttemptService.recordFailure(email);
+            auditLogin(AuditAction.LOGIN_FAILURE, null, null, email, "Usuario o contraseña incorrectos");
             throw ex;
         }
 
@@ -125,6 +136,9 @@ public class TwoStepLoginService {
 
         Set<String> roles = AuthResponse.rolesOf(target.getAuthorities());
 
+        auditLogin(AuditAction.LOGIN_SUCCESS, target.getCompanyId(), target.getId(), target.getUsername(),
+                "Ingreso a la empresa");
+
         log.info("AUTH_SUCCESS | tenant: {} | identityHash: {} | roles: {}",
                 target.getCompanyId(), claims.email().hashCode(), roles.size());
 
@@ -137,6 +151,21 @@ public class TwoStepLoginService {
                 roles,
                 AuthResponse.permissionsOf(target.getAuthorities()),
                 tokenProvider.getJwtExpirationInMs() / 1000);
+    }
+
+    /**
+     * Bitácora general (2026-12-04): logins are written in their own
+     * transaction (a failed login rolls back) and never break the login
+     * itself. A failure before choosing a company has no company (null).
+     */
+    private void auditLogin(AuditAction action, Long companyId, Long userId, String email, String summary) {
+        try {
+            auditLogService.recordIndependently(
+                    AuditEvent.of(action, AuditEntity.SESSION, userId, email).withSummary(summary),
+                    companyId, email);
+        } catch (RuntimeException ex) {
+            log.warn("AUDIT_LOGIN_FAILED | action: {} | error: {}", action, ex.getMessage());
+        }
     }
 
     private PreAuthClaims preAuthClaims(String authorizationHeader) {

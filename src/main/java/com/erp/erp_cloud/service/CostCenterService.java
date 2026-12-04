@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.CostCenterRequest;
 import com.erp.erp_cloud.dto.CostCenterResponseDTO;
 import com.erp.erp_cloud.entity.CostCenter;
@@ -51,7 +54,7 @@ public class CostCenterService extends TenantAwareService {
 
         log.debug("Creating cost center with code: {} for company ID: {}", request.getCode(), companyId);
 
-        validateActiveStatus(request);
+        validateActiveStatus(request, true);
 
         CostCenter costCenter = new CostCenter();
 
@@ -64,6 +67,8 @@ public class CostCenterService extends TenantAwareService {
         CostCenterResponseDTO response = mapAndSave(request, costCenter, companyId);
 
         log.info("Cost center created successfully with id: {}", response.getId());
+        audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.COST_CENTER, response.getId(),
+                response.getCode() + " " + response.getName()).withAfter(response));
 
         return response;
     }
@@ -78,13 +83,16 @@ public class CostCenterService extends TenantAwareService {
         log.debug("Updating cost center id: {} for company ID: {}", id, companyId);
 
         CostCenter costCenter = findEntityById(id, companyId);
+        CostCenterResponseDTO beforeEdit = mapToResponseDTO(costCenter);
 
         // Prevent setting allowsMovement to true if the center is inactive
-        validateActiveStatus(request);
+        validateActiveStatus(request, costCenter.isActive());
 
         CostCenterResponseDTO response = mapAndSave(request, costCenter, companyId);
 
         log.info("Cost center {} updated successfully", id);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.COST_CENTER, response.getId(),
+                response.getCode() + " " + response.getName()).withBefore(beforeEdit).withAfter(response));
 
         return response;
     }
@@ -115,6 +123,8 @@ public class CostCenterService extends TenantAwareService {
         repository.save(costCenter);
 
         log.info("Cost center {} deactivated successfully", id);
+        audit(AuditEvent.of(AuditAction.DEACTIVATE, AuditEntity.COST_CENTER, costCenter.getId(),
+                costCenter.getCode() + " " + costCenter.getName()));
     }
 
     @Transactional
@@ -125,6 +135,8 @@ public class CostCenterService extends TenantAwareService {
         CostCenter costCenter = findEntityById(id, companyId);
         costCenter.setActive(true);
         repository.save(costCenter);
+        audit(AuditEvent.of(AuditAction.ACTIVATE, AuditEntity.COST_CENTER, costCenter.getId(),
+                costCenter.getCode() + " " + costCenter.getName()));
 
         log.info("Cost center {} activated successfully", id);
     }
@@ -185,8 +197,10 @@ public class CostCenterService extends TenantAwareService {
     /**
      * Ensures that 'allowsMovement' cannot be true if the record is 'inactive'.
      */
-    private void validateActiveStatus(CostCenterRequest request) {
-        if (request.isAllowsMovement() && !request.isActive()) {
+    // 2026-12-04: the state that counts is the center's own (a new one is
+    // active), never the form's "active": activate()/deactivate() change it.
+    private void validateActiveStatus(CostCenterRequest request, boolean centerActive) {
+        if (request.isAllowsMovement() && !centerActive) {
             throw new InvalidOperationException(
                     "Consistency error: Cannot allow movements on an inactive Cost Center."
             );
@@ -256,7 +270,9 @@ public class CostCenterService extends TenantAwareService {
         costCenter.setCode(request.getCode());
         costCenter.setName(request.getName());
         costCenter.setAllowsMovement(request.isAllowsMovement());
-        costCenter.setActive(request.isActive());
+        if (costCenter.getId() == null) {
+            costCenter.setActive(true);
+        }
 
         CostCenter saved = repository.save(costCenter);
         return mapToResponseDTO(saved);

@@ -108,13 +108,16 @@ class CostCenterServiceTest {
     // ============================================================
 
     @Test
-    @DisplayName("create() rejects allowsMovement=true on an inactive cost center")
-    void create_movementOnInactive_throws() {
-        CostCenterRequest request = baseRequest("CC01", null);
+    @DisplayName("update() rejects allowsMovement=true on an inactive cost center (the form's active is ignored)")
+    void update_movementOnInactive_throws() {
+        CostCenter existing = existingCostCenter(5L, "CC05", 1, false, null);
+        existing.setActive(false);
+        when(repository.findById(5L)).thenReturn(Optional.of(existing));
+        CostCenterRequest request = baseRequest("CC05", null);
         request.setAllowsMovement(true);
-        request.setActive(false);
+        request.setActive(true);
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThatThrownBy(() -> service.update(5L, request))
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("Cannot allow movements on an inactive");
     }

@@ -59,7 +59,8 @@ class TwoStepLoginServiceTest {
         MockitoAnnotations.openMocks(this);
         tokenProvider = new JwtTokenProvider(SECRET, 28_800_000L, 300_000L);
         service = new TwoStepLoginService(authenticationManager, tokenProvider, userRepository,
-                loginAttemptService, userDetailsService);
+                loginAttemptService, userDetailsService,
+                org.mockito.Mockito.mock(com.erp.erp_cloud.audit.AuditLogService.class));
     }
 
     private static User user(Long id, LocalDateTime lockedUntil) {

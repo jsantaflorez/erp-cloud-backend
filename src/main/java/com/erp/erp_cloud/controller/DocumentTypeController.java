@@ -63,8 +63,11 @@ public class DocumentTypeController {
     @GetMapping
     @Operation(summary = "List all document types", description = "Retrieves the full list of available document types for the current tenant.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Document types retrieved")
-    public ResponseEntity<ApiResponse<List<DocumentTypeResponseDTO>>> listAll() {
-        List<DocumentTypeResponseDTO> data = documentTypeservice.listAll();
+    public ResponseEntity<ApiResponse<List<DocumentTypeResponseDTO>>> listAll(
+            // 2026-12-04: false (default) = only active, for the voucher form;
+            // true = all, for the catalog screen and the report filters.
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        List<DocumentTypeResponseDTO> data = documentTypeservice.listAll(includeInactive);
         return ResponseEntity.ok(new ApiResponse<>("Document types retrieved", true, data));
     }
 

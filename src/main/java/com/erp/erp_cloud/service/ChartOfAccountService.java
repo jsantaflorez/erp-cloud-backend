@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.ChartOfAccountRequest;
 import com.erp.erp_cloud.dto.ChartOfAccountResponseDTO;
 import com.erp.erp_cloud.entity.ChartOfAccounts;
@@ -104,9 +107,10 @@ public class ChartOfAccountService extends TenantAwareService {
         log.info("Account created | id: {} | code: {} | tenant: {}",
                 saved.getId(), saved.getCode(), companyId);
 
-
-
-        return mapToResponseDTO(saved);
+        ChartOfAccountResponseDTO created = mapToResponseDTO(saved);
+        audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.CHART_OF_ACCOUNTS, saved.getId(),
+                saved.getCode() + " " + saved.getName()).withAfter(created));
+        return created;
     }
 
     /**
@@ -118,6 +122,7 @@ public class ChartOfAccountService extends TenantAwareService {
 
         // Secure lookup — prevents accessing accounts from other tenants
         ChartOfAccounts existing = findEntityById(id);
+        ChartOfAccountResponseDTO beforeEdit = mapToResponseDTO(existing);
 
         // ACCOUNTING RULE: Account codes are immutable once created
         if (!existing.getCode().equals(request.getCode())) {
@@ -254,7 +259,10 @@ public class ChartOfAccountService extends TenantAwareService {
         log.info("Account updated | id: {} | code: {} | tenant: {}",
                 updated.getId(), updated.getCode(), currentTenantId());
 
-        return mapToResponseDTO(updated);
+        ChartOfAccountResponseDTO afterEdit = mapToResponseDTO(updated);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.CHART_OF_ACCOUNTS, updated.getId(),
+                updated.getCode() + " " + updated.getName()).withBefore(beforeEdit).withAfter(afterEdit));
+        return afterEdit;
     }
 
     /**
@@ -290,6 +298,8 @@ public class ChartOfAccountService extends TenantAwareService {
 
         account.setActive(false);
         repository.save(account);
+        audit(AuditEvent.of(AuditAction.DEACTIVATE, AuditEntity.CHART_OF_ACCOUNTS, account.getId(),
+                account.getCode() + " " + account.getName()));
 
         log.info("Account deactivated | id: {} | code: {} | tenant: {} | " +
                 "Historical transactions preserved.", id, account.getCode(), currentTenantId());
@@ -314,6 +324,8 @@ public class ChartOfAccountService extends TenantAwareService {
 
         account.setActive(true);
         repository.save(account);
+        audit(AuditEvent.of(AuditAction.ACTIVATE, AuditEntity.CHART_OF_ACCOUNTS, account.getId(),
+                account.getCode() + " " + account.getName()));
 
         log.info("Account activated | id: {} | code: {} | tenant: {}",
                 id, account.getCode(), currentTenantId());
@@ -540,10 +552,9 @@ public class ChartOfAccountService extends TenantAwareService {
         entity.setPostingAccount(dto.getPostingAccount());
         entity.setRequiresThirdParty(dto.getRequiresThirdParty());
         entity.setRequiresCostCenter(dto.getRequiresCostCenter());
-
-        if (dto.getActive() != null) {
-            entity.setActive(dto.getActive());
-        }
+        // 2026-12-04: "active" from the form is ignored on purpose. An account
+        // is activated/deactivated only with activate()/deactivate(), which
+        // carry their own rules and leave their own trace in the audit log.
     }
 
     /**

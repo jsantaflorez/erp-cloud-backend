@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.ChangePasswordRequest;
 import com.erp.erp_cloud.dto.CreateUserRequest;
 import com.erp.erp_cloud.dto.RoleOptionDTO;
@@ -116,6 +119,7 @@ public class UserManagementService extends TenantAwareService {
         String email = normalizeEmail(request.email());
         User user = userRepository.findByEmail(email).orElse(null);
 
+        boolean isNewUser = user == null;
         if (user == null) {
             // Only required on THIS branch -- an existing user's name
             // and password are never touched by this call (see the
@@ -144,18 +148,27 @@ public class UserManagementService extends TenantAwareService {
 
         grantRoles(user, roles, companyId);
 
-        return toSummary(user, companyId);
+        UserSummaryDTO created = toSummary(user, companyId);
+        audit(AuditEvent.of(isNewUser ? AuditAction.CREATE : AuditAction.UPDATE, AuditEntity.USER,
+                        user.getId(), user.getEmail())
+                .withSummary(isNewUser ? "Usuario creado" : "Usuario existente invitado a la empresa")
+                .withAfter(created));
+        return created;
     }
 
     @Transactional
     public UserSummaryDTO updateUser(Long userId, UpdateUserRequest request) {
         Long companyId = currentTenantId();
         User user = requireUserManagedByCurrentCompany(userId, companyId);
+        UserSummaryDTO beforeEdit = toSummary(user, companyId);
 
         user.setFirstName(request.firstName());
         user.setLastName(request.lastName());
 
-        return toSummary(user, companyId);
+        UserSummaryDTO afterEdit = toSummary(user, companyId);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.USER, user.getId(), user.getEmail())
+                .withBefore(beforeEdit).withAfter(afterEdit));
+        return afterEdit;
     }
 
     /**
@@ -176,6 +189,8 @@ public class UserManagementService extends TenantAwareService {
         }
 
         user.setActive(!user.isActive());
+        audit(AuditEvent.of(user.isActive() ? AuditAction.ACTIVATE : AuditAction.DEACTIVATE,
+                AuditEntity.USER, user.getId(), user.getEmail()));
         return toSummary(user, companyId);
     }
 
@@ -194,6 +209,8 @@ public class UserManagementService extends TenantAwareService {
 
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setPasswordChangedAt(LocalDateTime.now());
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.USER, user.getId(), user.getEmail())
+                .withSummary("Cambio de contraseña por administrador"));
     }
 
     /**
@@ -214,6 +231,8 @@ public class UserManagementService extends TenantAwareService {
         List<Role> roles = resolveAndValidateRoles(List.of(roleId), companyId);
 
         grantRoles(user, roles, companyId);
+        audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.USER_ROLE, user.getId(), user.getEmail())
+                .withSummary("Rol asignado: " + roles.get(0).getName()));
 
         return toSummary(user, companyId);
     }
@@ -226,6 +245,8 @@ public class UserManagementService extends TenantAwareService {
         UserRole ur = userRoleRepository.findByUserIdAndRoleIdAndCompanyId(userId, roleId, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("UserRole", roleId));
         userRoleRepository.delete(ur);
+        audit(AuditEvent.of(AuditAction.DELETE, AuditEntity.USER_ROLE, user.getId(), user.getEmail())
+                .withSummary("Rol retirado: " + ur.getRole().getName()));
 
         return toSummary(user, companyId);
     }
@@ -239,7 +260,7 @@ public class UserManagementService extends TenantAwareService {
     @Transactional
     public void revokeCompanyAccess(Long userId) {
         Long companyId = currentTenantId();
-        requireUserInCurrentCompany(userId, companyId);
+        User target = requireUserInCurrentCompany(userId, companyId);
 
         if (userId.equals(currentUserId())) {
             throw new InvalidOperationException(
@@ -248,6 +269,8 @@ public class UserManagementService extends TenantAwareService {
 
         List<UserRole> rows = userRoleRepository.findByUserIdAndCompanyId(userId, companyId);
         userRoleRepository.deleteAll(rows);
+        audit(AuditEvent.of(AuditAction.DELETE, AuditEntity.USER_ROLE, target.getId(), target.getEmail())
+                .withSummary("Acceso retirado de la empresa (" + rows.size() + " roles)"));
     }
 
     // -----------------------------------------------------------------

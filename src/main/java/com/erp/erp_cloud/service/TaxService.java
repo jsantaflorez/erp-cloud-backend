@@ -1,5 +1,8 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
 import com.erp.erp_cloud.dto.TaxRequest;
 import com.erp.erp_cloud.dto.TaxResponseDTO;
 import com.erp.erp_cloud.entity.ChartOfAccounts;
@@ -49,11 +52,14 @@ public class TaxService extends TenantAwareService {
         // Set the reference using proxy/ID depending on your structural mapping
         // e.g., if your entity holds Company, or if you use an entity manager reference.
         // For standard entity relations, we map fields via the request mapper helper
-        tax.setActive(request.getActive() != null ? request.getActive() : true);
+        // 2026-12-04: a new tax is always active; deactivate() changes it.
+        tax.setActive(true);
 
         mapRequestToEntity(request, tax, companyId);
 
         Tax saved = taxRepository.save(tax);
+        audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.TAX, saved.getId(), saved.getCode() + " " + saved.getName())
+                .withAfter(mapToResponseDTO(saved)));
         log.info("Tax created successfully with id: {} and code: {}", saved.getId(), saved.getCode());
 
         return mapToResponseDTO(saved);
@@ -103,6 +109,7 @@ public class TaxService extends TenantAwareService {
         log.debug("Updating tax id: {} for company ID: {}", id, companyId);
 
         Tax existing = findEntityById(id);
+        TaxResponseDTO beforeEdit = mapToResponseDTO(existing);
 
         // Validate code change (if code changed, check for duplicates)
         if (!existing.getCode().equals(request.getCode())) {
@@ -114,6 +121,8 @@ public class TaxService extends TenantAwareService {
         mapRequestToEntity(request, existing, companyId);
 
         Tax updated = taxRepository.save(existing);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.TAX, updated.getId(), updated.getCode() + " " + updated.getName())
+                .withBefore(beforeEdit).withAfter(mapToResponseDTO(updated)));
         log.info("Tax {} updated successfully", id);
 
         return mapToResponseDTO(updated);
@@ -129,6 +138,7 @@ public class TaxService extends TenantAwareService {
         Tax tax = findEntityById(id);
         tax.setActive(false);
         taxRepository.save(tax);
+        audit(AuditEvent.of(AuditAction.DEACTIVATE, AuditEntity.TAX, tax.getId(), tax.getCode() + " " + tax.getName()));
 
         log.info("Tax {} deactivated successfully", id);
     }
@@ -139,6 +149,7 @@ public class TaxService extends TenantAwareService {
         Tax tax = findEntityById(id);
         tax.setActive(true);
         taxRepository.save(tax);
+        audit(AuditEvent.of(AuditAction.ACTIVATE, AuditEntity.TAX, tax.getId(), tax.getCode() + " " + tax.getName()));
 
         log.info("Tax {} activated successfully", id);
     }

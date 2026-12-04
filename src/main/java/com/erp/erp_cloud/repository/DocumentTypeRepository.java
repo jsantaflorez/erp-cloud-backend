@@ -23,6 +23,9 @@ public interface DocumentTypeRepository extends JpaRepository<DocumentType, Long
     // Retrieves all active document types for a specific tenant ID
     List<DocumentType> findByCompanyIdAndActiveTrue(Long companyId);
 
+    // 2026-12-04: the catalog screen and the reports also list inactive types.
+    List<DocumentType> findByCompanyIdOrderByCodeAsc(Long companyId);
+
     // Finds a document type by company ID and code
     Optional<DocumentType> findByCompanyIdAndCode(Long companyId, String code);
 

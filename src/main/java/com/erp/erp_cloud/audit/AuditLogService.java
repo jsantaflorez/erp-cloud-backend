@@ -62,10 +62,23 @@ public class AuditLogService {
         write(event, companyId, userEmail);
     }
 
+    private static Long parseIdOrNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(value);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
     private void write(AuditEvent event, Long companyIdOverride, String emailOverride) {
         UserPrincipal principal = currentPrincipal();
         Long companyId = companyIdOverride != null ? companyIdOverride : currentCompanyId(principal);
-        Long userId = principal != null ? principal.getId() : null;
+        // A login has no principal yet: its SESSION event carries the user id.
+        Long userId = principal != null ? principal.getId()
+                : (event.entity() == AuditEntity.SESSION ? parseIdOrNull(event.entityId()) : null);
         String email = emailOverride != null ? emailOverride : (principal != null ? principal.getUsername() : null);
 
         Map<String, Object> changes = AuditDiff.build(mapper, event.before(), event.after());
