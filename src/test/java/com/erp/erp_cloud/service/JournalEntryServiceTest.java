@@ -87,7 +87,10 @@ class JournalEntryServiceTest {
 
         service = new JournalEntryService(repository, accountRepository, thirdPartyRepository,
                 costCenterRepository, docTypeService, accountingPeriodService, companyRepository, taxRepository,
-                historyService);
+                historyService,
+                // C2: the real ledger over the same mocks, so these tests keep
+                // covering numbering, balance and period through it.
+                new LedgerPostingService(repository, docTypeService, accountingPeriodService));
 
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);
@@ -220,7 +223,10 @@ class JournalEntryServiceTest {
 
         assertThat(result.getDocumentNumber()).isEqualTo("FV-1");
         assertThat(result.getItems()).hasSize(2);
-        verify(accountingPeriodService).validateDateIsOpen(any(LocalDate.class), org.mockito.ArgumentMatchers.eq(COMPANY_ID));
+        // C2: checked early by create() (fails fast, before the lines) and
+        // again by the ledger right before saving -- same transaction.
+        verify(accountingPeriodService, org.mockito.Mockito.times(2))
+                .validateDateIsOpen(any(LocalDate.class), org.mockito.ArgumentMatchers.eq(COMPANY_ID));
     }
 
     @Test
@@ -1087,6 +1093,79 @@ class JournalEntryServiceTest {
                     assertThat(ex.getMessage()).contains("annulled");
                     assertThat(ex.getErrorCode()).isEqualTo("ENTRY_ANNULLED_IMMUTABLE");
                 });
+    }
+
+    // ───────── C2 (2026-12-04): LedgerPostingService ─────────
+
+    @Test
+    @DisplayName("C2: the consecutive is taken only after every line validated (F1-22)")
+    void create_takesConsecutiveAfterValidation() {
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(accountRepository, docTypeService, repository);
+
+        service.create(balancedRequest(LocalDate.now()));
+
+        order.verify(accountRepository, org.mockito.Mockito.atLeastOnce()).findById(any());
+        order.verify(docTypeService).getNextConsecutive(DOC_TYPE_ID);
+        order.verify(repository).save(any(JournalEntry.class));
+    }
+
+    @Test
+    @DisplayName("C2: the ledger rejects a summary account and an account of another company")
+    void ledger_rejectsNonPostingAndForeignAccounts() {
+        LedgerPostingService ledger = new LedgerPostingService(repository, docTypeService, accountingPeriodService);
+
+        ChartOfAccounts summary = plainAccount(301L, "1105");
+        summary.setPostingAccount(false);
+        JournalEntry withSummary = ledgerEntry(summary, creditAccount);
+        assertThatThrownBy(() -> ledger.post(withSummary, LedgerPostingService.PeriodRule.MUST_BE_OPEN))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("LEDGER_ACCOUNT_NOT_POSTING"));
+
+        Company other = new Company();
+        other.setId(COMPANY_ID + 1);
+        ChartOfAccounts foreign = plainAccount(302L, "110510");
+        foreign.setCompany(other);
+        JournalEntry withForeign = ledgerEntry(foreign, creditAccount);
+        assertThatThrownBy(() -> ledger.post(withForeign, LedgerPostingService.PeriodRule.MUST_BE_OPEN))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("LEDGER_ACCOUNT_OTHER_COMPANY"));
+
+        verify(docTypeService, never()).getNextConsecutive(any());
+        verify(repository, never()).save(any(JournalEntry.class));
+    }
+
+    @Test
+    @DisplayName("C2: the ledger checks the period, except for the year-end closing")
+    void ledger_periodRule() {
+        LedgerPostingService ledger = new LedgerPostingService(repository, docTypeService, accountingPeriodService);
+        doThrow(new InvalidOperationException("closed", "ACCOUNTING_PERIOD_CLOSED"))
+                .when(accountingPeriodService).validateDateIsOpen(any(), eq(COMPANY_ID));
+
+        assertThatThrownBy(() -> ledger.post(ledgerEntry(debitAccount, creditAccount),
+                LedgerPostingService.PeriodRule.MUST_BE_OPEN))
+                .isInstanceOf(InvalidOperationException.class);
+
+        JournalEntry closing = ledger.post(ledgerEntry(debitAccount, creditAccount),
+                LedgerPostingService.PeriodRule.YEAR_END_CLOSING);
+        assertThat(closing.getDocumentNumber()).isEqualTo("FV-1");
+    }
+
+    private JournalEntry ledgerEntry(ChartOfAccounts debit, ChartOfAccounts credit) {
+        JournalEntry e = new JournalEntry();
+        e.setCompany(testCompany);
+        e.setDocumentType(testDocType);
+        e.setEntryDate(LocalDate.now());
+        JournalEntryItem d = new JournalEntryItem();
+        d.setAccount(debit);
+        d.setDebit(new BigDecimal("50.00"));
+        d.setCredit(BigDecimal.ZERO);
+        e.addItem(d);
+        JournalEntryItem c = new JournalEntryItem();
+        c.setAccount(credit);
+        c.setDebit(BigDecimal.ZERO);
+        c.setCredit(new BigDecimal("50.00"));
+        e.addItem(c);
+        return e;
     }
 
     @Test

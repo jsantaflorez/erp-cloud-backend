@@ -64,6 +64,9 @@ public class JournalEntryService extends TenantAwareService {
     private final TaxRepository taxRepository;
     // Bloque A (2026-11-21): saves the previous version before an edit/annul.
     private final JournalEntryHistoryService historyService;
+    // C2 (2026-12-04, F2-02): every NEW entry is saved through the ledger,
+    // which checks the ledger rules and takes the consecutive last (F1-22).
+    private final LedgerPostingService ledger;
 
     // ═══════════════════════════════════════════════════════════
     // CREATE OPERATIONS
@@ -112,7 +115,7 @@ public class JournalEntryService extends TenantAwareService {
         // 3. Document Type Setup and Validation
         DocumentType docType = validateAndGetDocumentType(request.getDocumentTypeId(), companyId);
 
-        // 4. Create Entry Header
+        // 4. Create Entry Header (no number yet: the ledger assigns it last)
         JournalEntry entry = createEntryHeader(docType, request, companyId);
         entry.setIdempotencyKey(key);
 
@@ -129,11 +132,11 @@ public class JournalEntryService extends TenantAwareService {
         // is about to compute.
         validateBalance(entry.getItems());
 
-        // 7. Save and Return
-        log.info("Saving journal entry {} with {} items for company ID {}",
-                entry.getDocumentNumber(), entry.getItems().size(), companyId);
+        // 7. Save through the ledger: same rules for every entry, and the
+        // consecutive is taken only now, after all the validation above.
+        log.info("Posting journal entry with {} items for company ID {}", entry.getItems().size(), companyId);
 
-        return mapToResponseDTO(repository.save(entry));
+        return mapToResponseDTO(ledger.post(entry, LedgerPostingService.PeriodRule.MUST_BE_OPEN));
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -150,28 +153,8 @@ public class JournalEntryService extends TenantAwareService {
      * the client happened to submit for that line.
      */
     private void validateBalance(List<JournalEntryItem> items) {
-        BigDecimal totalDebit = items.stream()
-                .map(i -> i.getDebit() != null ? i.getDebit() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal totalCredit = items.stream()
-                .map(i -> i.getCredit() != null ? i.getCredit() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        if (totalDebit.compareTo(totalCredit) != 0) {
-            BigDecimal difference = totalDebit.subtract(totalCredit);
-            log.warn("Unbalanced entry attempt: Debit={}, Credit={}, Diff={}",
-                    totalDebit, totalCredit, difference);
-
-            throw new InvalidOperationException(String.format(
-                    "Journal entry is unbalanced. Debits: %s, Credits: %s, Difference: %s. " +
-                            "Please ensure debits equal credits before submitting.",
-                    totalDebit.setScale(2, RoundingMode.HALF_UP),
-                    totalCredit.setScale(2, RoundingMode.HALF_UP),
-                    difference.setScale(2, RoundingMode.HALF_UP)));
-        }
-
-        log.debug("Balance validation passed: Debits={}, Credits={}", totalDebit, totalCredit);
+        // C2: one balance rule for the whole ledger (LedgerPostingService).
+        LedgerPostingService.requireBalanced(items);
     }
 
     /**
@@ -241,20 +224,11 @@ public class JournalEntryService extends TenantAwareService {
         // this session in TaxService/ThirdPartyService.
         entry.setCompany(companyRepository.getReferenceById(companyId));
 
-        // Get next consecutive number with pessimistic lock
-        Long nextNumber = docTypeService.getNextConsecutive(docType.getId());
-        entry.setConsecutive(nextNumber);
-        entry.setDocumentNumber(generateDocNumber(docType, nextNumber));
+        // C2 (2026-12-04, F1-22): the consecutive is no longer taken here.
+        // Taking it first kept the document type row locked while every
+        // line was validated; LedgerPostingService.post() takes it last.
 
-        // Safety check for duplicate document numbers
-        if (repository.existsByCompanyIdAndDocumentNumber(companyId, entry.getDocumentNumber())) {
-            log.error("Duplicate document number detected: {}", entry.getDocumentNumber());
-            throw new InvalidOperationException(
-                    "Document number already exists. This may be a concurrency issue. Please retry.");
-        }
-
-        log.debug("Entry header created: DocType={}, DocNum={}, Date={}",
-                docType.getCode(), entry.getDocumentNumber(), entry.getEntryDate());
+        log.debug("Entry header created: DocType={}, Date={}", docType.getCode(), entry.getEntryDate());
 
         return entry;
     }
@@ -313,12 +287,6 @@ public class JournalEntryService extends TenantAwareService {
         return amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
     }
 
-    private String generateDocNumber(DocumentType docType, Long consecutive) {
-        return (docType.getPrefix() != null && !docType.getPrefix().isBlank())
-                ? docType.getPrefix().trim() + "-" + consecutive
-                : consecutive.toString();
-    }
-
     // ═══════════════════════════════════════════════════════════
     // UPDATE & ANNUL OPERATIONS
     // ═══════════════════════════════════════════════════════════
@@ -374,7 +342,8 @@ public class JournalEntryService extends TenantAwareService {
         historyService.record(entry, mapToResponseDTO(entry), JournalEntryHistory.ACTION_ANNUL);
 
         // 4. REVERSE ENTRY (same date, debits and credits swapped)
-        JournalEntry reversal = repository.save(buildReversalEntry(entry, annulRequest.getReason(), companyId));
+        JournalEntry reversal = ledger.post(buildReversalEntry(entry, annulRequest.getReason(), companyId),
+                LedgerPostingService.PeriodRule.MUST_BE_OPEN);
 
         // 5. MARK THE ORIGINAL -- its lines are NOT touched any more.
         entry.setAnnulled(true);
@@ -425,14 +394,7 @@ public class JournalEntryService extends TenantAwareService {
         reversal.setReversalOf(original);
         reversal.setOrigin(EntryOrigin.SYSTEM); // C1 (F2-01)
 
-        Long nextNumber = docTypeService.getNextConsecutive(docType.getId());
-        reversal.setConsecutive(nextNumber);
-        reversal.setDocumentNumber(generateDocNumber(docType, nextNumber));
-        if (repository.existsByCompanyIdAndDocumentNumber(companyId, reversal.getDocumentNumber())) {
-            log.error("Duplicate document number detected: {}", reversal.getDocumentNumber());
-            throw new InvalidOperationException(
-                    "Document number already exists. This may be a concurrency issue. Please retry.");
-        }
+        // Number assigned by LedgerPostingService.post() (C2).
 
         String description = "Anulación de " + original.getDocumentNumber()
                 + (reason != null && !reason.isBlank() ? ": " + reason.trim() : "");
