@@ -1,5 +1,9 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
+import com.erp.erp_cloud.audit.AuditLogService;
 import com.erp.erp_cloud.dto.SiewinThirdPartyImportRequest;
 import com.erp.erp_cloud.dto.SiewinThirdPartyImportResultDTO;
 import com.erp.erp_cloud.dto.SiewinThirdPartyRowDTO;
@@ -104,6 +108,8 @@ public class SiewinThirdPartyImportService extends TenantAwareService {
     private final ThirdPartyRepository thirdPartyRepository;
     private final CityRepository cityRepository;
     private final CompanyRepository companyRepository;
+    // Bitácora general (2026-12-04)
+    private final AuditLogService audit;
 
     // 0=CC, 1=NIT, 2=C.EXTR, 3=T.I. -- the only 4 codes this client's
     // export header defines. Any other value is Fail-Fast
@@ -250,6 +256,8 @@ public class SiewinThirdPartyImportService extends TenantAwareService {
         log.info("IMPORT_SIEWIN_THIRD_PARTY_DONE | tenant: {} | thirdPartiesCreated: {} | phonePlaceholderWarnings: {}",
                 companyId, created, phonePlaceholderWarnings.size());
 
+        audit.record(AuditEvent.of(AuditAction.IMPORT, AuditEntity.IMPORT_THIRD_PARTIES, null, "Terceros SIEWIN")
+                .withSummary(created + " terceros creados"));
         return new SiewinThirdPartyImportResultDTO(created, phonePlaceholderWarnings);
     }
 

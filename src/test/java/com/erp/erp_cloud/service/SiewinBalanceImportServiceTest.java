@@ -73,7 +73,7 @@ class SiewinBalanceImportServiceTest {
                 accountRepository, thirdPartyRepository, journalEntryRepository,
                 documentTypeService, accountingPeriodService, entityManager,
                 // C2: the real ledger over the same mocks
-                new LedgerPostingService(journalEntryRepository, documentTypeService, accountingPeriodService));
+                new LedgerPostingService(journalEntryRepository, documentTypeService, accountingPeriodService), org.mockito.Mockito.mock(com.erp.erp_cloud.audit.AuditLogService.class));
 
         gainAccount = account("3605", "Utilidad del Ejercicio", true, false, false);
         gainAccount.setId(GAIN_ACCOUNT_ID);

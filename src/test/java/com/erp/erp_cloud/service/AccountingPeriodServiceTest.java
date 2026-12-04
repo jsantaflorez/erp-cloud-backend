@@ -74,7 +74,7 @@ class AccountingPeriodServiceTest {
                 repository, accountRepository, journalEntryRepository, openingBalanceRepository,
                 companyRepository, documentTypeService, entityManager,
                 // C2: the real ledger over the same mocks
-                new LedgerPostingService(journalEntryRepository, documentTypeService, null));
+                new LedgerPostingService(journalEntryRepository, documentTypeService, null), org.mockito.Mockito.mock(com.erp.erp_cloud.audit.AuditLogService.class));
 
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);

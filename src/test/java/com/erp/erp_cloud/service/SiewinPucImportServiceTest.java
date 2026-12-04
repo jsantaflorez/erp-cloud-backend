@@ -53,7 +53,8 @@ class SiewinPucImportServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new SiewinPucImportService(chartOfAccountsRepository, companyRepository, chartOfAccountService);
+        service = new SiewinPucImportService(chartOfAccountsRepository, companyRepository, chartOfAccountService,
+                org.mockito.Mockito.mock(com.erp.erp_cloud.audit.AuditLogService.class));
 
         Company company = new Company();
         company.setId(COMPANY_ID);

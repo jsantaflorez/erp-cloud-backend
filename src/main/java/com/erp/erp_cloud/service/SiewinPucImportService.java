@@ -1,5 +1,9 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
+import com.erp.erp_cloud.audit.AuditLogService;
 import com.erp.erp_cloud.dto.ChartOfAccountRequest;
 import com.erp.erp_cloud.dto.SiewinPucImportRequest;
 import com.erp.erp_cloud.dto.SiewinPucImportResultDTO;
@@ -131,6 +135,8 @@ public class SiewinPucImportService extends TenantAwareService {
     private final ChartOfAccountsRepository chartOfAccountsRepository;
     private final CompanyRepository companyRepository;
     private final ChartOfAccountService chartOfAccountService;
+    // Bitácora general (2026-12-04)
+    private final AuditLogService audit;
 
     // Same 7 synthesized 1-digit class roots as ChartAccountTemplateImportService
     // -- SIEWIN's own export never has a 1-digit code, so these are always
@@ -553,6 +559,9 @@ public class SiewinPucImportService extends TenantAwareService {
                 companyId, addMissing ? "ADD_MISSING" : "FULL", created, rootAccountsCreated, alreadyExisting,
                 truncatedNameWarnings.size());
 
+        audit.record(AuditEvent.of(AuditAction.IMPORT, AuditEntity.IMPORT_PUC, null, "PUC SIEWIN")
+                .withSummary((addMissing ? "Solo cuentas nuevas" : "Importación completa") + ": "
+                        + created + " cuentas creadas, " + alreadyExisting + " ya existían"));
         return new SiewinPucImportResultDTO(created, rootAccountsCreated, truncatedNameWarnings, alreadyExisting,
                 createdAccounts, catchAllRemapped);
     }

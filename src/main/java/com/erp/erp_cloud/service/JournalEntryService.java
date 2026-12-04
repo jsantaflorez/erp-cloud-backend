@@ -1,5 +1,9 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
+import com.erp.erp_cloud.audit.AuditLogService;
 import com.erp.erp_cloud.enums.EntryOrigin;
 import com.erp.erp_cloud.dto.*;
 import com.erp.erp_cloud.dto.reports.financial.TrialBalanceLineDetailed;
@@ -67,6 +71,8 @@ public class JournalEntryService extends TenantAwareService {
     // C2 (2026-12-04, F2-02): every NEW entry is saved through the ledger,
     // which checks the ledger rules and takes the consecutive last (F1-22).
     private final LedgerPostingService ledger;
+    // Bitácora general (2026-12-04): who did what to each entry.
+    private final AuditLogService audit;
 
     // ═══════════════════════════════════════════════════════════
     // CREATE OPERATIONS
@@ -90,6 +96,12 @@ public class JournalEntryService extends TenantAwareService {
      */
     @Transactional
     public JournalEntryResponseDTO create(JournalEntryRequest request, String idempotencyKey) {
+        return createEntry(request, idempotencyKey, AuditAction.CREATE, null);
+    }
+
+    /** create() and duplicate() share this; only the bitácora action and summary differ. */
+    private JournalEntryResponseDTO createEntry(JournalEntryRequest request, String idempotencyKey,
+                                                AuditAction auditAction, String auditSummary) {
         Long companyId = currentTenantId();
         String key = normalizeIdempotencyKey(idempotencyKey);
         if (key != null) {
@@ -136,7 +148,12 @@ public class JournalEntryService extends TenantAwareService {
         // consecutive is taken only now, after all the validation above.
         log.info("Posting journal entry with {} items for company ID {}", entry.getItems().size(), companyId);
 
-        return mapToResponseDTO(ledger.post(entry, LedgerPostingService.PeriodRule.MUST_BE_OPEN));
+        JournalEntry posted = ledger.post(entry, LedgerPostingService.PeriodRule.MUST_BE_OPEN);
+        JournalEntryResponseDTO dto = mapToResponseDTO(posted);
+        audit.record(AuditEvent.of(auditAction, AuditEntity.JOURNAL_ENTRY, posted.getId(), posted.getDocumentNumber())
+                .withSummary(auditSummary)
+                .withAfter(dto));
+        return dto;
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -339,7 +356,8 @@ public class JournalEntryService extends TenantAwareService {
         log.info("Annulling journal entry {} (ID: {}) by reverse", entry.getDocumentNumber(), id);
 
         // Bloque A (2026-11-21): keep the entry as it was, before annulling.
-        historyService.record(entry, mapToResponseDTO(entry), JournalEntryHistory.ACTION_ANNUL);
+        JournalEntryResponseDTO beforeAnnul = mapToResponseDTO(entry);
+        historyService.record(entry, beforeAnnul, JournalEntryHistory.ACTION_ANNUL);
 
         // 4. REVERSE ENTRY (same date, debits and credits swapped)
         JournalEntry reversal = ledger.post(buildReversalEntry(entry, annulRequest.getReason(), companyId),
@@ -358,6 +376,11 @@ public class JournalEntryService extends TenantAwareService {
         JournalEntry savedEntry = ledger.saveAnnulment(entry);
         log.info("Journal entry {} annulled by reverse {}.",
                 savedEntry.getDocumentNumber(), reversal.getDocumentNumber());
+        audit.record(AuditEvent.of(AuditAction.ANNUL, AuditEntity.JOURNAL_ENTRY, savedEntry.getId(),
+                        savedEntry.getDocumentNumber())
+                .withSummary("Anulado con el reverso " + reversal.getDocumentNumber())
+                .withBefore(beforeAnnul)
+                .withReason(annulRequest.getReason()));
 
         return mapToResponseDTO(savedEntry);
     }
@@ -496,7 +519,8 @@ public class JournalEntryService extends TenantAwareService {
         log.info("Duplicating journal entry {} (ID: {}) onto {}",
                 source.getDocumentNumber(), id, duplicateRequest.getEntryDate());
 
-        return create(request, idempotencyKey);
+        return createEntry(request, idempotencyKey, AuditAction.DUPLICATE,
+                "Duplicado de " + source.getDocumentNumber());
     }
 
     /**
@@ -608,7 +632,8 @@ public class JournalEntryService extends TenantAwareService {
         // month is open, but the previous version is saved complete first
         // (header + every line, who and when). Same transaction: no edit
         // can be saved without its snapshot.
-        historyService.record(existingEntry, mapToResponseDTO(existingEntry), JournalEntryHistory.ACTION_UPDATE);
+        JournalEntryResponseDTO beforeEdit = mapToResponseDTO(existingEntry);
+        historyService.record(existingEntry, beforeEdit, JournalEntryHistory.ACTION_UPDATE);
 
         // 4. HEADER UPDATE
         // FIX (2026-11-21, encontrado probando con Chrome + Firefox): when an
@@ -644,7 +669,11 @@ public class JournalEntryService extends TenantAwareService {
         JournalEntry saved = ledger.saveChanges(existingEntry);
         log.info("Journal entry {} updated successfully", saved.getDocumentNumber());
 
-        return mapToResponseDTO(saved);
+        JournalEntryResponseDTO afterEdit = mapToResponseDTO(saved);
+        audit.record(AuditEvent.of(AuditAction.UPDATE, AuditEntity.JOURNAL_ENTRY, saved.getId(), saved.getDocumentNumber())
+                .withBefore(beforeEdit)
+                .withAfter(afterEdit));
+        return afterEdit;
     }
 
     // ═══════════════════════════════════════════════════════════

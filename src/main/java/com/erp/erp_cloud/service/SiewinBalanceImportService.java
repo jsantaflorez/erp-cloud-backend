@@ -1,5 +1,9 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
+import com.erp.erp_cloud.audit.AuditLogService;
 import com.erp.erp_cloud.dto.SiewinBalanceImportRequest;
 import com.erp.erp_cloud.dto.SiewinBalanceImportResultDTO;
 import com.erp.erp_cloud.dto.SiewinBalanceRowDTO;
@@ -94,6 +98,8 @@ public class SiewinBalanceImportService extends TenantAwareService {
     private final EntityManager entityManager;
     // C2 (2026-12-04, F2-02): the opening entry is saved through the ledger.
     private final LedgerPostingService ledger;
+    // Bitácora general (2026-12-04)
+    private final AuditLogService audit;
 
     /**
      * NEW (2026-11-18): the company's current live APERTURA entry, if any,
@@ -354,6 +360,11 @@ public class SiewinBalanceImportService extends TenantAwareService {
                 companyId, request.closingYear(), saved.getDocumentNumber(), accountOnlyLines, thirdPartyLines,
                 netResult, replacedExistingEntry);
 
+        audit.record(AuditEvent.of(AuditAction.IMPORT, AuditEntity.IMPORT_OPENING_BALANCES, saved.getId(),
+                        saved.getDocumentNumber())
+                .withSummary("Saldos SIEWIN al 31/12/" + request.closingYear() + ": " + accountOnlyLines
+                        + " líneas de cuenta, " + thirdPartyLines + " de tercero"
+                        + (replacedExistingEntry ? "; reemplazó la apertura anterior" : "")));
         return new SiewinBalanceImportResultDTO(
                 saved.getDocumentNumber(), accountOnlyLines, thirdPartyLines, netResult,
                 replacedExistingEntry, dedup.removedBlockDescriptions());

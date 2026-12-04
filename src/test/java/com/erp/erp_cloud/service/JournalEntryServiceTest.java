@@ -73,6 +73,7 @@ class JournalEntryServiceTest {
     @Mock private CompanyRepository companyRepository;
     @Mock private TaxRepository taxRepository;
     @Mock private JournalEntryHistoryService historyService;
+    @Mock private com.erp.erp_cloud.audit.AuditLogService audit;
 
     private JournalEntryService service;
     private Company testCompany;
@@ -90,7 +91,7 @@ class JournalEntryServiceTest {
                 historyService,
                 // C2: the real ledger over the same mocks, so these tests keep
                 // covering numbering, balance and period through it.
-                new LedgerPostingService(repository, docTypeService, accountingPeriodService));
+                new LedgerPostingService(repository, docTypeService, accountingPeriodService), audit);
 
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);
@@ -1166,6 +1167,38 @@ class JournalEntryServiceTest {
         c.setCredit(new BigDecimal("50.00"));
         e.addItem(c);
         return e;
+    }
+
+    // ───────── Bitácora general (2026-12-04) ─────────
+
+    @Test
+    @DisplayName("Bitácora: crear, editar y anular quedan registrados con quién, qué y el antes/después")
+    void audit_createUpdateAnnul() {
+        org.mockito.ArgumentCaptor<com.erp.erp_cloud.audit.AuditEvent> events =
+                org.mockito.ArgumentCaptor.forClass(com.erp.erp_cloud.audit.AuditEvent.class);
+
+        service.create(balancedRequest(LocalDate.now()));
+
+        JournalEntry existing = existingEntry(LocalDate.now());
+        when(repository.findById(999L)).thenReturn(Optional.of(existing));
+        service.update(999L, balancedRequest(existing.getEntryDate()));
+
+        JournalEntry toAnnul = existingEntry(LocalDate.now());
+        when(repository.findById(999L)).thenReturn(Optional.of(toAnnul));
+        reversalDocType();
+        service.annul(999L, annulmentRequest("Digitado dos veces"));
+
+        verify(audit, org.mockito.Mockito.times(3)).record(events.capture());
+        List<com.erp.erp_cloud.audit.AuditEvent> recorded = events.getAllValues();
+        assertThat(recorded).extracting(com.erp.erp_cloud.audit.AuditEvent::action).containsExactly(
+                com.erp.erp_cloud.audit.AuditAction.CREATE,
+                com.erp.erp_cloud.audit.AuditAction.UPDATE,
+                com.erp.erp_cloud.audit.AuditAction.ANNUL);
+        assertThat(recorded.get(0).after()).isNotNull();
+        assertThat(recorded.get(1).before()).isNotNull();
+        assertThat(recorded.get(1).after()).isNotNull();
+        assertThat(recorded.get(2).reason()).isEqualTo("Digitado dos veces");
+        assertThat(recorded.get(2).entityLabel()).isEqualTo("FV-1");
     }
 
     @Test

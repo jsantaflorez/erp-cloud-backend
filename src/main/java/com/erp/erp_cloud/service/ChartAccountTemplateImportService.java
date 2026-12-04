@@ -1,5 +1,9 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
+import com.erp.erp_cloud.audit.AuditLogService;
 import com.erp.erp_cloud.dto.ChartOfAccountRequest;
 import com.erp.erp_cloud.dto.ChartTemplateImportResultDTO;
 import com.erp.erp_cloud.dto.ImportChartTemplateRequest;
@@ -138,6 +142,8 @@ public class ChartAccountTemplateImportService extends TenantAwareService {
     private final ChartOfAccountsRepository chartOfAccountsRepository;
     private final CompanyRepository companyRepository;
     private final ChartOfAccountService chartOfAccountService;
+    // Bitácora general (2026-12-04)
+    private final AuditLogService audit;
 
     // ═══════════════════════════════════════════════════════════
     // Root class accounts (1 digit) -- never seeded in the template
@@ -405,6 +411,8 @@ public class ChartAccountTemplateImportService extends TenantAwareService {
         log.info("IMPORT_PUC_DONE | tenant: {} | type: {} | accountsCreated: {} | memoSkipped: {}",
                 companyId, effectiveType, created, memoSkipped);
 
+        audit.record(AuditEvent.of(AuditAction.IMPORT, AuditEntity.IMPORT_PUC, null, "Plantilla " + effectiveType)
+                .withSummary(created + " cuentas creadas desde la plantilla " + effectiveType));
         return new ChartTemplateImportResultDTO(effectiveType, created, rootAccountsCreated, memoSkipped);
     }
 

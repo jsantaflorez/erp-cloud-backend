@@ -1,5 +1,9 @@
 package com.erp.erp_cloud.service;
 
+import com.erp.erp_cloud.audit.AuditAction;
+import com.erp.erp_cloud.audit.AuditEntity;
+import com.erp.erp_cloud.audit.AuditEvent;
+import com.erp.erp_cloud.audit.AuditLogService;
 import com.erp.erp_cloud.dto.AccountingPeriodResponseDTO;
 import com.erp.erp_cloud.dto.ClosingAccountOptionDTO;
 import com.erp.erp_cloud.dto.YearClosingOptionsDTO;
@@ -62,6 +66,8 @@ public class AccountingPeriodService extends TenantAwareService {
     private final EntityManager entityManager;
     // C2 (2026-12-04, F2-02): the closing entry is saved through the ledger.
     private final LedgerPostingService ledger;
+    // Bitácora general (2026-12-04): closing and reopening months and years.
+    private final AuditLogService audit;
 
     // ═══════════════════════════════════════════════════════════
     // QUERY METHODS (Optimized with Your Original Tenant Context)
@@ -299,6 +305,11 @@ public class AccountingPeriodService extends TenantAwareService {
 
         regenerateOpeningBalancesForNextYear(companyId, year);
 
+        audit.record(AuditEvent.of(AuditAction.CLOSE, AuditEntity.FISCAL_YEAR, year, "Año " + year)
+                .withSummary(closingEntry != null
+                        ? "Comprobante de cierre " + closingEntry.getDocumentNumber()
+                        : "Sin movimientos de resultado; no se generó comprobante de cierre")
+                .withReason(notes));
         return mapToResponseDTO(saved);
     }
 
@@ -698,7 +709,10 @@ public class AccountingPeriodService extends TenantAwareService {
         period.setClosedBy(closedBy);
         period.setClosingNotes(notes);
 
-        return mapToResponseDTO(repository.save(period));
+        AccountingPeriodResponseDTO closed = mapToResponseDTO(repository.save(period));
+        String label = year + "-" + String.format("%02d", month);
+        audit.record(AuditEvent.of(AuditAction.CLOSE, AuditEntity.ACCOUNTING_PERIOD, label, label).withReason(notes));
+        return closed;
     }
 
     @Transactional
@@ -715,7 +729,10 @@ public class AccountingPeriodService extends TenantAwareService {
         period.setReopenedBy(reopenedBy);
         period.setReopeningNotes(notes);
 
-        return mapToResponseDTO(repository.save(period));
+        AccountingPeriodResponseDTO reopened = mapToResponseDTO(repository.save(period));
+        String label = year + "-" + String.format("%02d", month);
+        audit.record(AuditEvent.of(AuditAction.REOPEN, AuditEntity.ACCOUNTING_PERIOD, label, label).withReason(notes));
+        return reopened;
     }
 
     /**
@@ -750,6 +767,9 @@ public class AccountingPeriodService extends TenantAwareService {
 
         repository.saveAll(yearPeriods);
         log.info("Fiscal Year {} has been unsealed by {} for company {}", year, reopenedBy, companyId);
+        audit.record(AuditEvent.of(AuditAction.REOPEN, AuditEntity.FISCAL_YEAR, year, "Año " + year)
+                .withSummary("Se anuló el comprobante de cierre del año, si existía")
+                .withReason(notes));
     }
 
     /**
