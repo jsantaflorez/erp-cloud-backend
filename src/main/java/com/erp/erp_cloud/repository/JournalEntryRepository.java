@@ -657,11 +657,11 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
      */
     @Query("SELECT e FROM JournalEntry e " +
             "WHERE e.company.id = :companyId " +
-            "AND e.documentType.code = :documentTypeCode " +
+            "AND e.documentType.systemKind = :systemKind " +
             "AND e.annulled = false")
-    List<JournalEntry> findLiveByCompanyIdAndDocumentTypeCode(
+    List<JournalEntry> findLiveByCompanyIdAndDocumentTypeSystemKind(
             @Param("companyId") Long companyId,
-            @Param("documentTypeCode") String documentTypeCode);
+            @Param("systemKind") com.erp.erp_cloud.enums.DocumentTypeSystemKind systemKind);
 
 
     // ═══════════════════════════════════════════════════════════

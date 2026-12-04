@@ -87,6 +87,7 @@ class SiewinBalanceImportServiceTest {
         openingDocType = new DocumentType();
         openingDocType.setId(77L);
         openingDocType.setCode("APERTURA");
+        openingDocType.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING);
         openingDocType.setPrefix("APERTURA");
         when(documentTypeService.findOrCreateOpeningDocumentType(COMPANY_ID)).thenReturn(openingDocType);
         when(documentTypeService.getNextConsecutive(77L)).thenReturn(1L);
@@ -106,7 +107,7 @@ class SiewinBalanceImportServiceTest {
             return tp;
         });
 
-        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeCode(COMPANY_ID, "APERTURA"))
+        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeSystemKind(COMPANY_ID, com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING))
                 .thenReturn(List.of());
         when(journalEntryRepository.save(any(JournalEntry.class))).thenAnswer(invocation -> {
             JournalEntry e = invocation.getArgument(0);
@@ -265,7 +266,7 @@ class SiewinBalanceImportServiceTest {
         live.setEntryDate(java.time.LocalDate.of(2025, 12, 31));
         live.getItems().add(new JournalEntryItem());
         live.getItems().add(new JournalEntryItem());
-        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeCode(COMPANY_ID, "APERTURA"))
+        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeSystemKind(COMPANY_ID, com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING))
                 .thenReturn(List.of(live));
 
         com.erp.erp_cloud.dto.OpeningBalanceStatusDTO status = service.currentOpeningStatus();
@@ -486,7 +487,7 @@ class SiewinBalanceImportServiceTest {
         oldItem.setDebit(new BigDecimal("500.00"));
         oldItem.setCredit(BigDecimal.ZERO);
         previous.addItem(oldItem);
-        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeCode(COMPANY_ID, "APERTURA"))
+        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeSystemKind(COMPANY_ID, com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING))
                 .thenReturn(List.of(previous));
 
         List<SiewinBalanceRowDTO> rows = List.of(row(1, "11", "Caja", "1000.00"));
@@ -502,7 +503,7 @@ class SiewinBalanceImportServiceTest {
     @Test
     @DisplayName("importFromSiewin() rejects when more than one live APERTURA entry already exists")
     void importFromSiewin_multipleOpeningEntries_throws() {
-        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeCode(COMPANY_ID, "APERTURA"))
+        when(journalEntryRepository.findLiveByCompanyIdAndDocumentTypeSystemKind(COMPANY_ID, com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING))
                 .thenReturn(List.of(new JournalEntry(), new JournalEntry()));
 
         List<SiewinBalanceRowDTO> rows = List.of(row(1, "11", "Caja", "1000.00"));

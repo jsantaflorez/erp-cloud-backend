@@ -194,7 +194,7 @@ public class JournalEntryService extends TenantAwareService {
         // calculation -- confusing at best, and it would itself become
         // permanently immutable per CLOSING_ENTRY_IMMUTABLE above with no
         // way to fix a mistake in it.
-        if (DocumentTypeService.CLOSING_DOC_TYPE_CODE.equals(docType.getCode())) {
+        if (docType.getSystemKind() == com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING) {
             throw new InvalidOperationException(
                     "The year-end closing document type is reserved for the automatic closing process and cannot be used for manual entries.",
                     "CLOSING_DOC_TYPE_RESERVED");
@@ -207,7 +207,7 @@ public class JournalEntryService extends TenantAwareService {
         // for CIERRE -- saves directly through the repository and never
         // goes through this create() path, so this guard can never block
         // the real automatic import/replace).
-        if (DocumentTypeService.OPENING_DOC_TYPE_CODE.equals(docType.getCode())) {
+        if (docType.getSystemKind() == com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING) {
             throw new InvalidOperationException(
                     "The opening-balance document type is reserved for the SIEWIN balances migration process and cannot be used for manual entries.",
                     "OPENING_DOC_TYPE_RESERVED");
@@ -215,7 +215,7 @@ public class JournalEntryService extends TenantAwareService {
 
         // Bloque A fase 3 (2026-11-24): ANULACION is reserved for the reverse
         // entries annul() creates; a hand-made one would cancel nothing.
-        if (DocumentTypeService.REVERSAL_DOC_TYPE_CODE.equals(docType.getCode())) {
+        if (docType.getSystemKind() == com.erp.erp_cloud.enums.DocumentTypeSystemKind.REVERSAL) {
             throw new InvalidOperationException(
                     "The annulment document type is reserved for the reverse entries created when a document is annulled.",
                     "REVERSAL_DOC_TYPE_RESERVED");
@@ -588,7 +588,7 @@ public class JournalEntryService extends TenantAwareService {
         // ENTRY_ANNULLED_IMMUTABLE/ENTRY_INACTIVE_IMMUTABLE guards above.
         // documentType is FetchType.LAZY, but update() runs inside its own
         // @Transactional, so the lazy load here is safe.
-        if (DocumentTypeService.CLOSING_DOC_TYPE_CODE.equals(existingEntry.getDocumentType().getCode())) {
+        if (existingEntry.getDocumentType().getSystemKind() == com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING) {
             throw new InvalidOperationException(
                     "Cannot edit a year-end closing entry.", "CLOSING_ENTRY_IMMUTABLE");
         }

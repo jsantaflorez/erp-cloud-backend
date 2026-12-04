@@ -403,6 +403,7 @@ class JournalEntryServiceTest {
     @DisplayName("create() rejects CIERRE as a manually-chosen document type (REGRESSION GUARD)")
     void create_closingDocType_throws() {
         testDocType.setCode("CIERRE");
+        testDocType.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING);
 
         assertThatThrownBy(() -> service.create(balancedRequest(LocalDate.now())))
                 .isInstanceOfSatisfying(InvalidOperationException.class, ex -> {
@@ -419,6 +420,7 @@ class JournalEntryServiceTest {
         // never be selectable for a manual entry. See
         // claude/analisis-migracion-saldos-siewin-2026-11-12.md, section 2.3.
         testDocType.setCode("APERTURA");
+        testDocType.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING);
 
         assertThatThrownBy(() -> service.create(balancedRequest(LocalDate.now())))
                 .isInstanceOfSatisfying(InvalidOperationException.class, ex -> {
@@ -706,6 +708,7 @@ class JournalEntryServiceTest {
         DocumentType dt = new DocumentType();
         dt.setId(77L);
         dt.setCode("ANULACION");
+        dt.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.REVERSAL);
         dt.setPrefix("ANU");
         dt.setCompany(testCompany);
         when(docTypeService.findOrCreateReversalDocumentType(COMPANY_ID)).thenReturn(dt);
@@ -810,6 +813,7 @@ class JournalEntryServiceTest {
     @DisplayName("create() rejects ANULACION as a manually-chosen document type")
     void create_reversalDocType_throws() {
         testDocType.setCode("ANULACION");
+        testDocType.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.REVERSAL);
 
         assertThatThrownBy(() -> service.create(balancedRequest(LocalDate.now())))
                 .isInstanceOfSatisfying(InvalidOperationException.class, ex ->
@@ -1095,6 +1099,7 @@ class JournalEntryServiceTest {
         DocumentType closingType = new DocumentType();
         closingType.setId(99L);
         closingType.setCode("CIERRE");
+        closingType.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING);
         closingType.setCompany(testCompany);
         entry.setDocumentType(closingType);
         when(repository.findById(999L)).thenReturn(Optional.of(entry));
@@ -1115,6 +1120,7 @@ class JournalEntryServiceTest {
         DocumentType openingType = new DocumentType();
         openingType.setId(98L);
         openingType.setCode("APERTURA");
+        openingType.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING);
         openingType.setCompany(testCompany);
         entry.setDocumentType(openingType);
         when(repository.findById(999L)).thenReturn(Optional.of(entry));

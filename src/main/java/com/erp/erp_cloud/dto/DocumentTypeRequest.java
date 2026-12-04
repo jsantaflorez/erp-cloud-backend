@@ -19,7 +19,9 @@ public class DocumentTypeRequest {
     @Size(max = 100, message = "Name cannot exceed 100 characters")
     private String name;
 
-    @Size(max = 5, message = "Prefix cannot exceed 5 characters")
+    // C1 (2026-12-03): was 5, but the system types use CIERRE (6) and APERTURA (8)
+    // as prefix, so they could never be edited; 10 = document_types.prefix length.
+    @Size(max = 10, message = "Prefix cannot exceed 10 characters")
     private String prefix; // No longer @NotBlank
 
     @NotNull(message = "Must specify if this document affects accounting")

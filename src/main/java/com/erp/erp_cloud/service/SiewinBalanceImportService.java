@@ -102,8 +102,8 @@ public class SiewinBalanceImportService extends TenantAwareService {
      */
     @Transactional(readOnly = true)
     public com.erp.erp_cloud.dto.OpeningBalanceStatusDTO currentOpeningStatus() {
-        List<JournalEntry> live = journalEntryRepository.findLiveByCompanyIdAndDocumentTypeCode(
-                currentTenantId(), DocumentTypeService.OPENING_DOC_TYPE_CODE);
+        List<JournalEntry> live = journalEntryRepository.findLiveByCompanyIdAndDocumentTypeSystemKind(
+                currentTenantId(), com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING);
         if (live.isEmpty()) {
             return com.erp.erp_cloud.dto.OpeningBalanceStatusDTO.none();
         }
@@ -139,8 +139,8 @@ public class SiewinBalanceImportService extends TenantAwareService {
         // razón, esta importación no debe pasar por encima en silencio.
         accountingPeriodService.validateDateIsOpen(openingDate, companyId);
 
-        List<JournalEntry> liveOpeningEntries = journalEntryRepository.findLiveByCompanyIdAndDocumentTypeCode(
-                companyId, DocumentTypeService.OPENING_DOC_TYPE_CODE);
+        List<JournalEntry> liveOpeningEntries = journalEntryRepository.findLiveByCompanyIdAndDocumentTypeSystemKind(
+                companyId, com.erp.erp_cloud.enums.DocumentTypeSystemKind.OPENING);
         if (liveOpeningEntries.size() > 1) {
             throw new InvalidOperationException(
                     "Existe más de un comprobante de apertura vivo para esta compañía. Contacte soporte antes de continuar.",

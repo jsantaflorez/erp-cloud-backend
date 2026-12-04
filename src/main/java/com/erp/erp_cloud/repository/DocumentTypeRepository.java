@@ -26,6 +26,10 @@ public interface DocumentTypeRepository extends JpaRepository<DocumentType, Long
     // Finds a document type by company ID and code
     Optional<DocumentType> findByCompanyIdAndCode(Long companyId, String code);
 
+    /** C1 (F1-08): the company's own system type of this kind, if already created. */
+    Optional<DocumentType> findByCompanyIdAndSystemKind(Long companyId,
+            com.erp.erp_cloud.enums.DocumentTypeSystemKind systemKind);
+
     // ADAPTED: Checks unique constraints using primitive Long company ID
     boolean existsByCompanyIdAndCode(Long companyId, String code);
 

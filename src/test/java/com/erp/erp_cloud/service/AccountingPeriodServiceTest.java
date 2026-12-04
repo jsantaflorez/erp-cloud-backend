@@ -148,6 +148,7 @@ class AccountingPeriodServiceTest {
         DocumentType closingDocType = new DocumentType();
         closingDocType.setId(99L);
         closingDocType.setCode("CIERRE");
+        closingDocType.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING);
         closingDocType.setPrefix("CIERRE");
         when(documentTypeService.findOrCreateClosingDocumentType(COMPANY_ID)).thenReturn(closingDocType);
         when(documentTypeService.getNextConsecutive(99L)).thenReturn(1L);

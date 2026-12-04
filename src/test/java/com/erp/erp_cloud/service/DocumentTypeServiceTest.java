@@ -186,6 +186,55 @@ class DocumentTypeServiceTest {
                 .isInstanceOf(DuplicateResourceException.class);
     }
 
+    // ───────── C1 (2026-12-03, F1-08): system document types ─────────
+
+    @Test
+    @DisplayName("C1: create() rejects the reserved codes CIERRE, APERTURA and ANULACION (any case)")
+    void create_reservedCode_throws() {
+        for (String code : new String[]{"CIERRE", "apertura", " Anulacion "}) {
+            assertThatThrownBy(() -> service.create(baseRequest(code)))
+                    .isInstanceOf(InvalidOperationException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", "DOCUMENT_TYPE_CODE_RESERVED");
+        }
+        verify(repository, never()).save(any(DocumentType.class));
+    }
+
+    @Test
+    @DisplayName("C1: update() of a user type cannot take a reserved code")
+    void update_userTypeToReservedCode_throws() {
+        when(repository.findById(5L)).thenReturn(Optional.of(existingDocType(5L, "FV")));
+
+        assertThatThrownBy(() -> service.update(5L, baseRequest("CIERRE")))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "DOCUMENT_TYPE_CODE_RESERVED");
+    }
+
+    @Test
+    @DisplayName("C1: a system type keeps its code; other fields can still be edited")
+    void update_systemType_codeLocked() {
+        DocumentType closing = existingDocType(6L, "CIERRE");
+        closing.setSystemKind(com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING);
+        when(repository.findById(6L)).thenReturn(Optional.of(closing));
+
+        assertThatThrownBy(() -> service.update(6L, baseRequest("CIERRE2")))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "SYSTEM_DOCUMENT_TYPE_CODE_LOCKED");
+        assertThat(service.update(6L, baseRequest("CIERRE")).getCode()).isEqualTo("CIERRE");
+    }
+
+    @Test
+    @DisplayName("C1: the system finds its closing type by mark, not by code")
+    void findOrCreateClosing_usesSystemKind() {
+        when(repository.findByCompanyIdAndSystemKind(COMPANY_ID, com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING))
+                .thenReturn(Optional.empty());
+
+        DocumentType created = service.findOrCreateClosingDocumentType(COMPANY_ID);
+
+        assertThat(created.getCode()).isEqualTo("CIERRE");
+        assertThat(created.getSystemKind()).isEqualTo(com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING);
+        verify(repository, never()).findByCompanyIdAndCode(any(), any());
+    }
+
     @Test
     @DisplayName("update() does not re-check duplicates when the code is unchanged")
     void update_codeUnchanged_skipsDuplicateCheck() {

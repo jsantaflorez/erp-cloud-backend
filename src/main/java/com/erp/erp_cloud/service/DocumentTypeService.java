@@ -3,6 +3,7 @@ package com.erp.erp_cloud.service;
 import com.erp.erp_cloud.dto.DocumentTypeRequest;
 import com.erp.erp_cloud.dto.DocumentTypeResponseDTO;
 import com.erp.erp_cloud.entity.DocumentType;
+import com.erp.erp_cloud.enums.DocumentTypeSystemKind;
 import com.erp.erp_cloud.exception.DuplicateResourceException;
 import com.erp.erp_cloud.exception.InvalidOperationException;
 import com.erp.erp_cloud.exception.ResourceNotFoundException;
@@ -61,6 +62,7 @@ public class DocumentTypeService extends TenantAwareService {
     @Transactional
     public DocumentTypeResponseDTO create(DocumentTypeRequest request) {
         Long companyId = currentTenantId();
+        rejectReservedCode(request.getCode());
         // ADAPTED: Strict tenant uniqueness check using primitive ID
         if (repository.existsByCompanyIdAndCode(companyId, request.getCode())) {
             throw new DuplicateResourceException("DocumentType", "code", request.getCode());
@@ -91,6 +93,18 @@ public class DocumentTypeService extends TenantAwareService {
         Long companyId = currentTenantId();
         DocumentType existing = findById(id);
 
+        // C1 (2026-12-03, F1-08): a system type keeps its code (the screens
+        // and reports still show it), and no user type may take a reserved one.
+        if (existing.getSystemKind() != null) {
+            if (!existing.getCode().equals(request.getCode())) {
+                throw new InvalidOperationException(
+                        "The code of a system document type cannot be changed.",
+                        "SYSTEM_DOCUMENT_TYPE_CODE_LOCKED");
+            }
+        } else {
+            rejectReservedCode(request.getCode());
+        }
+
         // ADAPTED: Validates uniqueness against primitive tenant scope if the code is changing
         if (!existing.getCode().equals(request.getCode()) &&
                 repository.existsByCompanyIdAndCode(companyId, request.getCode())) {
@@ -99,6 +113,19 @@ public class DocumentTypeService extends TenantAwareService {
 
         mapRequestToEntity(existing, request, companyId);
         return mapToResponseDTO(repository.save(existing));
+    }
+
+    /**
+     * C1 (2026-12-03, F1-08): CIERRE, APERTURA and ANULACION belong to the
+     * system. Before, a user type with one of these codes created first was
+     * silently reused as the system's own closing/opening/reversal type.
+     */
+    private static void rejectReservedCode(String code) {
+        if (DocumentTypeSystemKind.isReservedCode(code)) {
+            throw new InvalidOperationException(
+                    "This code is reserved for a document type the system creates automatically.",
+                    "DOCUMENT_TYPE_CODE_RESERVED");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -220,11 +247,12 @@ public class DocumentTypeService extends TenantAwareService {
      */
     @Transactional
     public DocumentType findOrCreateClosingDocumentType(Long companyId) {
-        return repository.findByCompanyIdAndCode(companyId, CLOSING_DOC_TYPE_CODE)
+        return repository.findByCompanyIdAndSystemKind(companyId, DocumentTypeSystemKind.CLOSING)
                 .orElseGet(() -> {
                     DocumentType entity = new DocumentType();
                     entity.setCompany(companyRepository.getReferenceById(companyId));
                     entity.setCode(CLOSING_DOC_TYPE_CODE);
+                    entity.setSystemKind(DocumentTypeSystemKind.CLOSING);
                     entity.setName("Cierre de Año Fiscal");
                     entity.setPrefix("CIERRE");
                     entity.setCurrentConsecutive(0L);
@@ -239,11 +267,12 @@ public class DocumentTypeService extends TenantAwareService {
     // for the opening-balance ("APERTURA") document type used by the
     // SIEWIN balances migration importer.
     public DocumentType findOrCreateOpeningDocumentType(Long companyId) {
-        return repository.findByCompanyIdAndCode(companyId, OPENING_DOC_TYPE_CODE)
+        return repository.findByCompanyIdAndSystemKind(companyId, DocumentTypeSystemKind.OPENING)
                 .orElseGet(() -> {
                     DocumentType entity = new DocumentType();
                     entity.setCompany(companyRepository.getReferenceById(companyId));
                     entity.setCode(OPENING_DOC_TYPE_CODE);
+                    entity.setSystemKind(DocumentTypeSystemKind.OPENING);
                     entity.setName("Apertura de Saldos (Migración)");
                     entity.setPrefix("APERTURA");
                     entity.setCurrentConsecutive(0L);
@@ -256,11 +285,12 @@ public class DocumentTypeService extends TenantAwareService {
 
     // Bloque A fase 3 (2026-11-24): same pattern, for the ANULACION type.
     public DocumentType findOrCreateReversalDocumentType(Long companyId) {
-        return repository.findByCompanyIdAndCode(companyId, REVERSAL_DOC_TYPE_CODE)
+        return repository.findByCompanyIdAndSystemKind(companyId, DocumentTypeSystemKind.REVERSAL)
                 .orElseGet(() -> {
                     DocumentType entity = new DocumentType();
                     entity.setCompany(companyRepository.getReferenceById(companyId));
                     entity.setCode(REVERSAL_DOC_TYPE_CODE);
+                    entity.setSystemKind(DocumentTypeSystemKind.REVERSAL);
                     entity.setName("Anulación de Documentos (Reverso)");
                     entity.setPrefix("ANU");
                     entity.setCurrentConsecutive(0L);

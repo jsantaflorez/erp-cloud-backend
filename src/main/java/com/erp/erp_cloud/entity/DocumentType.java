@@ -1,4 +1,5 @@
 package com.erp.erp_cloud.entity;
+import com.erp.erp_cloud.enums.DocumentTypeSystemKind;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -55,6 +56,13 @@ public class DocumentType extends BaseEntity implements Serializable {
     // IMPORTANT FOR AUDIT/LEGAL: Stores resolution numbers (e.g., DIAN)
     @Column(name = "legal_resolution", length = 255)
     private String legalResolution;
+
+    // C1 (2026-12-03, F1-08): set only on the types the system creates and
+    // uses on its own (closing, opening, reversal); NULL for user types.
+    // The system finds its types by this mark, never by their code.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "system_kind", length = 20)
+    private DocumentTypeSystemKind systemKind;
 
   //  The default account used to balance entries for this document type
     @ManyToOne(fetch = FetchType.LAZY)

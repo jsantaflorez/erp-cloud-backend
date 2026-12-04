@@ -351,6 +351,8 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
      * getPeriodActivity() itself (and the Trial Balance Detallado that
      * depends on it) completely unchanged.
      *
+     * C1 (2026-12-03, F1-08): matched by systemKind = CLOSING, no longer by
+     * the code "CIERRE" (a user type could have had that code).
      * CLOSING_DOC_TYPE_CODE ("CIERRE") is a fixed, well-known code --
      * DocumentTypeService.findOrCreateClosingDocumentType() always
      * creates exactly one DocumentType with this code per company, and
@@ -374,7 +376,8 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
           AND je.entryDate >= :startDate
           AND je.entryDate <= :endDate
           AND a.postingAccount = true
-          AND (je.documentType.code IS NULL OR je.documentType.code <> 'CIERRE')
+          AND (je.documentType.systemKind IS NULL
+               OR je.documentType.systemKind <> com.erp.erp_cloud.enums.DocumentTypeSystemKind.CLOSING)
         GROUP BY a.code, a.name, a.accountClass, a.closesAtYearEnd
         ORDER BY a.code
     """)
