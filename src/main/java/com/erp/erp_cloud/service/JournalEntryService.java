@@ -355,7 +355,7 @@ public class JournalEntryService extends TenantAwareService {
         entry.setAnnulmentReason(annulRequest.getReason());
         entry.setReversalEntry(reversal);
 
-        JournalEntry savedEntry = repository.save(entry);
+        JournalEntry savedEntry = ledger.saveAnnulment(entry);
         log.info("Journal entry {} annulled by reverse {}.",
                 savedEntry.getDocumentNumber(), reversal.getDocumentNumber());
 
@@ -640,7 +640,8 @@ public class JournalEntryService extends TenantAwareService {
 
         // saveAndFlush (Bloque A): flushing here increments @Version now, so
         // the response carries the NEW version, not the one just replaced.
-        JournalEntry saved = repository.saveAndFlush(existingEntry);
+        // C2 paso 3: through the ledger, same rules as a new entry.
+        JournalEntry saved = ledger.saveChanges(existingEntry);
         log.info("Journal entry {} updated successfully", saved.getDocumentNumber());
 
         return mapToResponseDTO(saved);

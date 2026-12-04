@@ -614,7 +614,7 @@ public class AccountingPeriodService extends TenantAwareService {
             entry.setDescription(prefix + entry.getDescription());
         }
 
-        journalEntryRepository.save(entry);
+        ledger.saveAnnulment(entry); // C2 paso 3
     }
 
     /**

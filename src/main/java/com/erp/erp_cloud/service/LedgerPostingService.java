@@ -17,8 +17,11 @@ import java.math.RoundingMode;
 import java.util.List;
 
 /**
- * C2 (2026-12-04, audit F2-02 / F1-22): the single way a NEW entry gets into
- * the ledger. Whoever builds it (a manual entry, an annulment reverse, the
+ * C2 (2026-12-04, audit F2-02 / F1-22): the single way journal entries are
+ * written. post() for a NEW entry, saveChanges() for an edited one,
+ * saveAnnulment() for one just marked annulled; LedgerWriteArchitectureTest
+ * fails if any other class saves or deletes through JournalEntryRepository.
+ * For a new entry, whoever builds it (a manual entry, an annulment reverse, the
  * year-end closing, the SIEWIN opening, later the invoicing module), this
  * service checks the same rules before saving:
  *  - at least one line, and debits equal credits (BigDecimal compareTo);
@@ -80,6 +83,48 @@ public class LedgerPostingService {
         JournalEntry saved = repository.save(entry);
         log.info("LEDGER_POSTED | company: {} | number: {} | origin: {} | lines: {}",
                 companyId, saved.getDocumentNumber(), saved.getOrigin(), saved.getItems().size());
+        return saved;
+    }
+
+    /**
+     * C2 paso 3: saves an EXISTING entry whose lines were edited, with the same
+     * rules as a new one (lines, balance, posting accounts of the company,
+     * open period for its date). Flushes so the response carries the new
+     * @Version. The document number does not change.
+     */
+    @Transactional
+    public JournalEntry saveChanges(JournalEntry entry) {
+        if (entry.getId() == null) {
+            throw new IllegalStateException("saveChanges() is for existing entries; use post() for new ones.");
+        }
+        Long companyId = entry.getCompany().getId();
+        if (entry.getItems() == null || entry.getItems().isEmpty()) {
+            throw new InvalidOperationException(
+                    "Journal entry must contain at least one item.", "LEDGER_ENTRY_WITHOUT_LINES");
+        }
+        requireBalanced(entry.getItems());
+        requirePostingAccountsOfCompany(entry.getItems(), companyId);
+        periodService.validateDateIsOpen(entry.getEntryDate(), companyId);
+
+        JournalEntry saved = repository.saveAndFlush(entry);
+        log.info("LEDGER_CHANGED | company: {} | number: {}", companyId, saved.getDocumentNumber());
+        return saved;
+    }
+
+    /**
+     * C2 paso 3: saves an entry that its caller has just marked annulled
+     * (by reverse, or -- system processes only -- zeroed in place). The
+     * caller already decided the annulment is allowed; this only refuses to
+     * save an entry that is not actually marked annulled.
+     */
+    @Transactional
+    public JournalEntry saveAnnulment(JournalEntry entry) {
+        if (!entry.isAnnulled()) {
+            throw new IllegalStateException("saveAnnulment() needs an entry already marked annulled.");
+        }
+        JournalEntry saved = repository.save(entry);
+        log.info("LEDGER_ANNULLED | company: {} | number: {}",
+                entry.getCompany() == null ? null : entry.getCompany().getId(), saved.getDocumentNumber());
         return saved;
     }
 

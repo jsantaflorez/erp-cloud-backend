@@ -484,7 +484,7 @@ public class SiewinBalanceImportService extends TenantAwareService {
             item.setDebit(ZERO);
             item.setCredit(ZERO);
         }
-        journalEntryRepository.save(entry);
+        ledger.saveAnnulment(entry); // C2 paso 3
     }
 
     private JournalEntry buildOpeningEntry(Long companyId, Integer closingYear, Collection<LeafPosting> leaves,
