@@ -71,7 +71,9 @@ class SiewinBalanceImportServiceTest {
 
         service = new SiewinBalanceImportService(
                 accountRepository, thirdPartyRepository, journalEntryRepository,
-                documentTypeService, accountingPeriodService, entityManager);
+                documentTypeService, accountingPeriodService, entityManager,
+                // C2: the real ledger over the same mocks
+                new LedgerPostingService(journalEntryRepository, documentTypeService, accountingPeriodService));
 
         gainAccount = account("3605", "Utilidad del Ejercicio", true, false, false);
         gainAccount.setId(GAIN_ACCOUNT_ID);
@@ -81,6 +83,8 @@ class SiewinBalanceImportServiceTest {
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);
         testCompany.setDefaultGainAccount(gainAccount);
+        gainAccount.setCompany(testCompany);   // C2: the ledger checks company
+        lossAccount.setCompany(testCompany);
         testCompany.setDefaultLossAccount(lossAccount);
         TenantContext.setContext(testCompany);
 
@@ -99,6 +103,8 @@ class SiewinBalanceImportServiceTest {
             if (id.equals(LOSS_ACCOUNT_ID)) return lossAccount;
             ChartOfAccounts stub = new ChartOfAccounts();
             stub.setId(id);
+            stub.setCompany(testCompany);   // C2: the ledger checks company
+            stub.setPostingAccount(true);   // and posting accounts
             return stub;
         });
         when(entityManager.getReference(eq(ThirdParty.class), any())).thenAnswer(invocation -> {

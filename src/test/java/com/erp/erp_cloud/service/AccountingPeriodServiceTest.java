@@ -72,7 +72,9 @@ class AccountingPeriodServiceTest {
 
         service = new AccountingPeriodService(
                 repository, accountRepository, journalEntryRepository, openingBalanceRepository,
-                companyRepository, documentTypeService, entityManager);
+                companyRepository, documentTypeService, entityManager,
+                // C2: the real ledger over the same mocks
+                new LedgerPostingService(journalEntryRepository, documentTypeService, null));
 
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);
@@ -504,6 +506,8 @@ class AccountingPeriodServiceTest {
         when(entityManager.getReference(eq(ChartOfAccounts.class), any())).thenAnswer(invocation -> {
             ChartOfAccounts a = new ChartOfAccounts();
             a.setId(invocation.getArgument(1));
+            a.setCompany(testCompany);     // C2: the ledger checks company
+            a.setPostingAccount(true);     // and posting accounts
             return a;
         });
 
@@ -549,6 +553,8 @@ class AccountingPeriodServiceTest {
         when(entityManager.getReference(eq(ChartOfAccounts.class), any())).thenAnswer(invocation -> {
             ChartOfAccounts a = new ChartOfAccounts();
             a.setId(invocation.getArgument(1));
+            a.setCompany(testCompany);     // C2: the ledger checks company
+            a.setPostingAccount(true);     // and posting accounts
             return a;
         });
 
@@ -771,5 +777,17 @@ class AccountingPeriodServiceTest {
         when(repository.findByCompanyIdAndYearAndMonth(COMPANY_ID, 2026, 3)).thenReturn(Optional.empty());
 
         assertThat(service.isPeriodClosed(2026, 3)).isFalse();
+    }
+
+    @Test
+    @DisplayName("closeYear() rejects a year that is already closed (must be reopened first)")
+    void closeYear_alreadyClosed_throws() {
+        when(repository.existsByCompanyIdAndYearAndYearCloseTrue(COMPANY_ID, 2025)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.closeYear(2025, "jaime", "otra vez", GAIN_ACCOUNT_ID, LOSS_ACCOUNT_ID))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("FISCAL_YEAR_ALREADY_CLOSED"));
+        verify(journalEntryRepository, never()).save(any(JournalEntry.class));
+        verify(repository, never()).save(any(AccountingPeriod.class));
     }
 }

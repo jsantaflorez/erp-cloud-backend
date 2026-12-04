@@ -60,6 +60,8 @@ public class AccountingPeriodService extends TenantAwareService {
 
     @PersistenceContext
     private final EntityManager entityManager;
+    // C2 (2026-12-04, F2-02): the closing entry is saved through the ledger.
+    private final LedgerPostingService ledger;
 
     // ═══════════════════════════════════════════════════════════
     // QUERY METHODS (Optimized with Your Original Tenant Context)
@@ -236,6 +238,15 @@ public class AccountingPeriodService extends TenantAwareService {
             Integer year, String closedBy, String notes, Long gainAccountId, Long lossAccountId) {
         Long companyId = TenantContext.getCurrentTenant();
         validateYearMonth(year, 12);
+        // FIX (2026-12-04, found testing C2): a year already closed could be
+        // closed again and again -- each time annulling its closing entry,
+        // posting a new one and regenerating next year's opening balances.
+        // Recalculating a closed year must go through Reabrir Año first.
+        if (repository.existsByCompanyIdAndYearAndYearCloseTrue(companyId, year)) {
+            throw new InvalidOperationException(
+                    "The fiscal year " + year + " is already closed. Reopen it before closing it again.",
+                    "FISCAL_YEAR_ALREADY_CLOSED");
+        }
         validateAllMonthsClosedBeforeYearEnd(companyId, year);
         validatePriorYearClosedIfExists(companyId, year);
 
@@ -496,12 +507,7 @@ public class AccountingPeriodService extends TenantAwareService {
         entry.setOrigin(com.erp.erp_cloud.enums.EntryOrigin.SYSTEM); // C1 (F2-01)
         entry.setCompany(entityManager.getReference(Company.class, companyId));
 
-        Long nextNumber = documentTypeService.getNextConsecutive(docType.getId());
-        entry.setConsecutive(nextNumber);
-        entry.setDocumentNumber(
-                (docType.getPrefix() != null && !docType.getPrefix().isBlank())
-                        ? docType.getPrefix().trim() + "-" + nextNumber
-                        : nextNumber.toString());
+        // C2: number assigned by LedgerPostingService.post(), after the checks.
 
         // Positive = net Debit balance across Income Statement accounts
         // (net expense/cost), negative = net Credit balance (net
@@ -573,7 +579,10 @@ public class AccountingPeriodService extends TenantAwareService {
             return null;
         }
 
-        JournalEntry saved = journalEntryRepository.save(entry);
+        // C2 (F2-02): same ledger rules as any entry (balance, posting accounts
+        // of this company); the period check is skipped on purpose -- the
+        // closing posts into the year it is closing, whose months are closed.
+        JournalEntry saved = ledger.post(entry, LedgerPostingService.PeriodRule.YEAR_END_CLOSING);
         log.info("Generated closing entry {} for fiscal year {} (company {}), net result: {}",
                 saved.getDocumentNumber(), year, companyId, netResult);
         return saved;

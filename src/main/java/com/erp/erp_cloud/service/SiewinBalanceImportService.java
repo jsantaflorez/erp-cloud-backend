@@ -92,6 +92,8 @@ public class SiewinBalanceImportService extends TenantAwareService {
     private final DocumentTypeService documentTypeService;
     private final AccountingPeriodService accountingPeriodService;
     private final EntityManager entityManager;
+    // C2 (2026-12-04, F2-02): the opening entry is saved through the ledger.
+    private final LedgerPostingService ledger;
 
     /**
      * NEW (2026-11-18): the company's current live APERTURA entry, if any,
@@ -340,7 +342,9 @@ public class SiewinBalanceImportService extends TenantAwareService {
 
         JournalEntry entry = buildOpeningEntry(companyId, request.closingYear(), leafPostings.values(),
                 netResult, gainAccount, lossAccount);
-        JournalEntry saved = journalEntryRepository.save(entry);
+        // C2 (F2-02): through the ledger like any entry; it checks the period
+        // again, already validated above for December of closingYear.
+        JournalEntry saved = ledger.post(entry, LedgerPostingService.PeriodRule.MUST_BE_OPEN);
 
         int thirdPartyLines = (int) leafPostings.values().stream().filter(lp -> lp.thirdParty != null).count();
         int accountOnlyLines = leafPostings.size() - thirdPartyLines;
@@ -495,12 +499,7 @@ public class SiewinBalanceImportService extends TenantAwareService {
         entry.setOrigin(com.erp.erp_cloud.enums.EntryOrigin.SYSTEM); // C1 (F2-01)
         entry.setCompany(entityManager.getReference(Company.class, companyId));
 
-        Long nextNumber = documentTypeService.getNextConsecutive(docType.getId());
-        entry.setConsecutive(nextNumber);
-        entry.setDocumentNumber(
-                (docType.getPrefix() != null && !docType.getPrefix().isBlank())
-                        ? docType.getPrefix().trim() + "-" + nextNumber
-                        : nextNumber.toString());
+        // C2: number assigned by LedgerPostingService.post(), after the checks.
 
         for (LeafPosting leaf : leaves) {
             JournalEntryItem item = new JournalEntryItem();
