@@ -85,6 +85,17 @@ resource "google_cloud_run_v2_service" "backend" {
         }
       }
 
+      # C3: shared secret of /internal/posting-relay/run (posting_relay.tf).
+      env {
+        name = "POSTING_RELAY_TOKEN"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.this["POSTING_RELAY_TOKEN"].secret_id
+            version = "latest"
+          }
+        }
+      }
+
       startup_probe {
         tcp_socket {
           port = 8080

@@ -10,11 +10,12 @@ ERP Cloud". Validada con OpenTofu 1.8.5 + proveedor `hashicorp/google` 8.10
 | `apis.tf` | APIs del proyecto |
 | `network.tf` | VPC privada, subred para Cloud Run, peering para Cloud SQL |
 | `sql.tf` | Cloud SQL MySQL (solo IP privada, SSL obligatorio), base `erpdb`, usuarios `erp_app` y `erp_migrate` — **backup capa 1** |
-| `secrets.tf` | `DB_PASSWORD`, `DB_MIGRATE_PASSWORD`, `JWT_SECRET` generados y guardados en Secret Manager |
+| `secrets.tf` | `DB_PASSWORD`, `DB_MIGRATE_PASSWORD`, `JWT_SECRET`, `POSTING_RELAY_TOKEN` generados y guardados en Secret Manager |
 | `run.tf` | Servicio `erp-backend` (0–1 instancias), job `erp-db-migrate` (Flyway), job `erp-restore-check` (capa 4) |
 | `registry.tf` | Artifact Registry `erp` (conserva las 2 últimas imágenes) |
 | `iam.tf`, `ci.tf` | Cuentas de servicio con permisos mínimos y acceso de GitHub Actions sin llaves (Workload Identity) |
 | `backup.tf` | Bucket de exports, workflow y scheduler diario (**capa 3**) y alertas por correo |
+| `posting_relay.tf` | C3: Cloud Scheduler llama cada minuto a `/internal/posting-relay/run` (clave `POSTING_RELAY_TOKEN` en Secret Manager) para contabilizar los asientos que dejan los módulos; alerta por correo si falla |
 | `budget.tf` | Presupuesto de 15 USD que excluye créditos, alertas 50/90/100 % y 100 % proyectado |
 
 ## Estrategia de backup implementada

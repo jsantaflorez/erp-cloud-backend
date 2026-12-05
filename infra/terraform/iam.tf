@@ -26,6 +26,7 @@ locals {
     run_jwt             = { sa = google_service_account.run.email, secret = "JWT_SECRET" }
     migrate_db_password = { sa = google_service_account.migrate.email, secret = "DB_MIGRATE_PASSWORD" }
     migrate_jwt         = { sa = google_service_account.migrate.email, secret = "JWT_SECRET" } # the app refuses to start without it
+    run_posting_relay   = { sa = google_service_account.run.email, secret = "POSTING_RELAY_TOKEN" }
   }
 }
 

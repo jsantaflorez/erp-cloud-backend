@@ -6,6 +6,7 @@ locals {
     DB_PASSWORD         = random_password.db_app.result
     DB_MIGRATE_PASSWORD = random_password.db_migrate.result
     JWT_SECRET          = random_password.jwt.result
+    POSTING_RELAY_TOKEN = random_password.posting_relay.result # C3, see posting_relay.tf
   }
 }
 

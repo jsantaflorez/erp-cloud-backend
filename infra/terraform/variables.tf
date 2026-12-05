@@ -114,3 +114,10 @@ variable "budget_usd" {
   type        = number
   default     = 15
 }
+
+# ---------------------------------------------------------------- C3 posting relay
+variable "posting_relay_cron" {
+  description = "C3: how often Cloud Scheduler runs the relay that posts the modules' entries. Every minute; \"*/5 * * * *\" halves the wake-ups if a 5-minute delay is acceptable."
+  type        = string
+  default     = "* * * * *"
+}
