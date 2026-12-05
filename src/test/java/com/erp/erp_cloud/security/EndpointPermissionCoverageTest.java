@@ -154,6 +154,17 @@ class EndpointPermissionCoverageTest {
         String catalog = sql.substring(sql.indexOf("INSERT INTO permissions"), sql.indexOf("WHERE NOT EXISTS"));
         String adminBlock = sql.substring(sql.indexOf("r.code IN ('SYS_ADMIN', 'COMPANY_ADMIN') AND p.code IN"),
                 sql.indexOf("r.code = 'ACCOUNTANT' AND p.code IN"));
+        // Permissions added after V10, each in its own migration that creates
+        // the permission and grants it to SYS_ADMIN/COMPANY_ADMIN.
+        for (String later : List.of("db/migration/V18__audit_view_permission.sql")) {
+            try (var in = getClass().getClassLoader().getResourceAsStream(later)) {
+                assertThat(in).as(later + " en el classpath").isNotNull();
+                String laterSql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                assertThat(laterSql).contains("r.code IN ('SYS_ADMIN', 'COMPANY_ADMIN')");
+                catalog += laterSql.substring(laterSql.indexOf("INSERT INTO permissions"), laterSql.indexOf("WHERE NOT EXISTS"));
+                adminBlock += laterSql.substring(laterSql.indexOf("JOIN permissions p ON"), laterSql.indexOf("WHERE r.code IN"));
+            }
+        }
         for (String code : Perm.ALL_CODES) {
             assertThat(catalog).as("catálogo V10: " + code).contains("'" + code + "'");
             assertThat(adminBlock).as("Administrador: " + code).contains("'" + code + "'");

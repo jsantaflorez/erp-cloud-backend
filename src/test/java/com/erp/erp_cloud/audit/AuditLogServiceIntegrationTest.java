@@ -22,6 +22,7 @@ class AuditLogServiceIntegrationTest {
 
     @Autowired private AuditLogService service;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AuditLogQueryService queryService;
 
     private final String marker = "test-" + UUID.randomUUID();
 
@@ -49,6 +50,26 @@ class AuditLogServiceIntegrationTest {
         assertThat(row.get("entity_type")).isEqualTo("CHART_OF_ACCOUNTS");
         assertThat(row.get("entity_label")).isEqualTo("110505 Caja");
         assertThat((String) row.get("changes")).contains("Caja general").doesNotContain("version");
+    }
+
+    @Test
+    @Transactional
+    @DisplayName("El reporte encuentra el registro en hora Colombia, solo para su empresa")
+    void reportFindsTheRowOnlyForItsCompany() {
+        TenantContext.setCurrentTenant(4L);
+        service.record(AuditEvent.of(AuditAction.UPDATE, AuditEntity.TAX, marker, "Etiqueta " + marker)
+                .withBefore(Map.of("rate", 15)).withAfter(Map.of("rate", 19)));
+        java.time.LocalDate today = java.time.LocalDate.now(AuditLogQueryService.COLOMBIA);
+
+        AuditLogPageDTO page = queryService.search(today.minusDays(1), today, null, "UPDATE", "TAX", marker, 0, 50);
+        assertThat(page.total()).isEqualTo(1);
+        AuditLogEntryDTO row = page.items().get(0);
+        assertThat(row.entityLabel()).isEqualTo("Etiqueta " + marker);
+        assertThat(row.occurredAt().getOffset()).isEqualTo(java.time.ZoneOffset.ofHours(-5));
+        assertThat(row.changesJson()).contains("19");
+
+        TenantContext.setCurrentTenant(999_999L);
+        assertThat(queryService.search(today.minusDays(1), today, null, null, null, marker, 0, 50).total()).isZero();
     }
 
     @Test
