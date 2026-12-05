@@ -17,5 +17,7 @@ public enum AuditEntity {
     IMPORT_PUC,
     IMPORT_THIRD_PARTIES,
     IMPORT_OPENING_BALANCES,
-    SESSION
+    SESSION,
+    /** C3: a module's posting request (inbox retries). */
+    POSTING_REQUEST
 }
