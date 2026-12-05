@@ -75,6 +75,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        // C3: Cloud Scheduler -> relay. No user: protected by its own
+                        // shared secret in PostingRelayController (X-Relay-Token).
+                        .requestMatchers("/internal/posting-relay/**").permitAll()
 
                         // Secures advanced system metrics. Only users with master roles can access monitor fields
                         .requestMatchers("/actuator/**").hasRole("SYS_ADMIN")

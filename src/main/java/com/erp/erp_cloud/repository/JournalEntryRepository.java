@@ -132,6 +132,10 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
     /** Bloque A (2026-11-21, F1-03): the entry a client idempotency key already created. */
     Optional<JournalEntry> findByCompanyIdAndIdempotencyKey(Long companyId, String idempotencyKey);
 
+    /** C3: the entry already posted for one module event (uk_je_source, V16). */
+    Optional<JournalEntry> findByCompanyIdAndSourceModuleAndSourceDocumentIdAndSourceEventTypeAndSourceVersion(
+            Long companyId, String sourceModule, String sourceDocumentId, String sourceEventType, Integer sourceVersion);
+
     /**
      * Alias for compatibility with existing Service logic.
      * ADAPTED: Accepts Long companyId and routes to the active-check query method.

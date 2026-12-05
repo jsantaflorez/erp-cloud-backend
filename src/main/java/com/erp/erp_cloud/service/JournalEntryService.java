@@ -96,12 +96,36 @@ public class JournalEntryService extends TenantAwareService {
      */
     @Transactional
     public JournalEntryResponseDTO create(JournalEntryRequest request, String idempotencyKey) {
-        return createEntry(request, idempotencyKey, AuditAction.CREATE, null);
+        return createEntry(request, idempotencyKey, AuditAction.CREATE, null, null);
     }
 
     /** create() and duplicate() share this; only the bitácora action and summary differ. */
+    /**
+     * C3 (2026-12-05): posts the entry a module queued (called by the relay,
+     * PostingRelayService). Same validation as a manual entry, plus:
+     * origin MODULE and the source columns (so Contabilidad cannot edit or
+     * annul it, C1), and idempotent by source -- if this event was already
+     * posted, the existing entry is returned instead of a second one.
+     */
+    @Transactional
+    public JournalEntryResponseDTO createFromModule(JournalEntryRequest request,
+                                                    com.erp.erp_cloud.posting.PostingSource source) {
+        Long companyId = currentTenantId();
+        Optional<JournalEntry> already = repository
+                .findByCompanyIdAndSourceModuleAndSourceDocumentIdAndSourceEventTypeAndSourceVersion(
+                        companyId, source.module(), source.documentId(), source.eventType(), source.version());
+        if (already.isPresent()) {
+            log.info("Module event already posted as {} (company {}, source {})",
+                    already.get().getDocumentNumber(), companyId, source);
+            return mapToResponseDTO(already.get());
+        }
+        return createEntry(request, null, AuditAction.CREATE,
+                "Contabilizado desde " + source.module() + " " + source.documentId(), source);
+    }
+
     private JournalEntryResponseDTO createEntry(JournalEntryRequest request, String idempotencyKey,
-                                                AuditAction auditAction, String auditSummary) {
+                                                AuditAction auditAction, String auditSummary,
+                                                com.erp.erp_cloud.posting.PostingSource source) {
         Long companyId = currentTenantId();
         String key = normalizeIdempotencyKey(idempotencyKey);
         if (key != null) {
@@ -130,6 +154,13 @@ public class JournalEntryService extends TenantAwareService {
         // 4. Create Entry Header (no number yet: the ledger assigns it last)
         JournalEntry entry = createEntryHeader(docType, request, companyId);
         entry.setIdempotencyKey(key);
+        if (source != null) {
+            entry.setOrigin(com.erp.erp_cloud.enums.EntryOrigin.MODULE);
+            entry.setSourceModule(source.module());
+            entry.setSourceDocumentId(source.documentId());
+            entry.setSourceEventType(source.eventType());
+            entry.setSourceVersion(source.version());
+        }
 
         // 5. Process Line Items
         processLineItems(entry, request, companyId);
@@ -520,7 +551,7 @@ public class JournalEntryService extends TenantAwareService {
                 source.getDocumentNumber(), id, duplicateRequest.getEntryDate());
 
         return createEntry(request, idempotencyKey, AuditAction.DUPLICATE,
-                "Duplicado de " + source.getDocumentNumber());
+                "Duplicado de " + source.getDocumentNumber(), null);
     }
 
     /**
