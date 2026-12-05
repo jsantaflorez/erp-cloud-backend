@@ -7,6 +7,7 @@ import com.erp.erp_cloud.entity.JournalEntryItem;
 import com.erp.erp_cloud.exception.InvalidOperationException;
 import com.erp.erp_cloud.repository.JournalEntryRepository;
 import com.erp.erp_cloud.security.context.TenantContext;
+import com.erp.erp_cloud.service.AccountingPeriodService;
 import com.erp.erp_cloud.service.base.TenantAwareService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,13 @@ import java.util.List;
 public class IncompleteMovementsReportService extends TenantAwareService {
 
     private final JournalEntryRepository journalEntryRepository;
+    private final AccountingPeriodService accountingPeriodService;
+
+    /** 2026-12-05: incomplete lines in the whole history (menu red light). */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public long countIncomplete() {
+        return journalEntryRepository.countIncompleteMovementItems(currentTenantId());
+    }
 
     public IncompleteMovementsReport getIncompleteMovementsReport(LocalDate startDate, LocalDate endDate) {
         if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
@@ -52,7 +60,15 @@ public class IncompleteMovementsReportService extends TenantAwareService {
         List<JournalEntryItem> items =
                 journalEntryRepository.findIncompleteMovementItems(companyId, startDate, endDate);
 
-        List<IncompleteMovementLine> lines = items.stream().map(this::toLine).toList();
+        // One lookup per year-month, not per line.
+        java.util.Map<java.time.YearMonth, Boolean> closed = new java.util.HashMap<>();
+        List<IncompleteMovementLine> lines = items.stream().<IncompleteMovementLine>map(item -> {
+            IncompleteMovementLine line = toLine(item);
+            java.time.YearMonth ym = java.time.YearMonth.from(line.getEntryDate());
+            line.setPeriodOpen(!closed.computeIfAbsent(ym,
+                    k -> accountingPeriodService.isPeriodClosed(k.getYear(), k.getMonthValue())));
+            return line;
+        }).toList();
 
         return IncompleteMovementsReport.builder()
                 .companyName(company.getLegalName())

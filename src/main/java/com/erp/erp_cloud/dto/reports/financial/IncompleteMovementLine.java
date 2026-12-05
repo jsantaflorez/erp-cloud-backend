@@ -50,4 +50,12 @@ public class IncompleteMovementLine {
 
     /** "D" or "C" -- which side `amount` came from, for display. */
     private String side;
+
+    /**
+     * 2026-12-05: false when the entry's period (or year) is closed -- the
+     * line can't be corrected without reopening it, so the report offers
+     * "Ver" with a warning instead of "Editar".
+     */
+    @Builder.Default
+    private boolean periodOpen = true;
 }

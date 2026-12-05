@@ -601,6 +601,26 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
     // ═══════════════════════════════════════════════════════════
 
     /**
+     * 2026-12-05: only HOW MANY lines findIncompleteMovementItems() would
+     * return for the whole history -- for the red light in the menu, without
+     * loading the lines. Same conditions; keep both in step.
+     */
+    @Query("""
+        SELECT COUNT(i) FROM JournalEntry e
+        JOIN e.items i
+        JOIN i.account a
+        WHERE e.company.id = :companyId
+          AND e.active = true
+          AND e.annulled = false
+          AND e.reversalOf IS NULL
+          AND (
+            (a.requiresThirdParty = true AND i.thirdParty IS NULL)
+            OR (a.requiresCostCenter = true AND i.costCenter IS NULL)
+          )
+    """)
+    long countIncompleteMovementItems(@Param("companyId") Long companyId);
+
+    /**
      * Finds every journal entry line whose CURRENT account configuration
      * requires a Third Party and/or a Cost Center that the line itself
      * doesn't have -- i.e. it was posted before the account was

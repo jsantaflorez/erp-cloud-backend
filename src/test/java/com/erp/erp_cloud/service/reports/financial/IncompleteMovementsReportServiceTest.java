@@ -53,7 +53,8 @@ class IncompleteMovementsReportServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new IncompleteMovementsReportService(journalEntryRepository);
+        service = new IncompleteMovementsReportService(journalEntryRepository,
+                org.mockito.Mockito.mock(com.erp.erp_cloud.service.AccountingPeriodService.class));
 
         Company company = new Company();
         company.setId(COMPANY_ID);

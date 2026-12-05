@@ -410,6 +410,14 @@ public class ReportController {
      * - GET /api/v1/reports/incomplete-movements (whole history)
      * - GET /api/v1/reports/incomplete-movements?startDate=2026-01-01&endDate=2026-12-31
      */
+    /** 2026-12-05: how many incomplete lines exist (whole history), for the menu's red light. */
+    @GetMapping("/incomplete-movements/count")
+    @Operation(summary = "Count incomplete movements", description = "Number of lines the Incomplete Movements report would list for the whole history.")
+    public ResponseEntity<ApiResponse<Long>> countIncompleteMovements() {
+        return ResponseEntity.ok(new ApiResponse<>("Incomplete movements counted", true,
+                incompleteMovementsReportService.countIncomplete()));
+    }
+
     @GetMapping("/incomplete-movements")
     @Operation(summary = "Generate Incomplete Movements audit (Informe de Movimientos Incompletos)", description = "Lists journal entry lines whose account currently requires a Third Party and/or Cost Center the line doesn't have, optionally restricted to a date range.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Incomplete movements report generated successfully")
