@@ -50,6 +50,14 @@ public class JournalEntryRequest {
         @Size(max = 255)
         private String description;
 
+        // C4 (2026-12-05): only for a line originated in another currency
+        // (modules: billing, treasury). Empty = the company's functional
+        // currency. debit/credit stay in the functional currency and must
+        // equal amountFx x fxRate (LedgerPostingService).
+        private String currency;
+        private BigDecimal amountFx;
+        private BigDecimal fxRate;
+
         // NEW (2026-10-14, user request): base gravable for a line whose
         // account is parameterized with a Tax -- see
         // JournalEntryService.handleTax(). Optional: only read when the

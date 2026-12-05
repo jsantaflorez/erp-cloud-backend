@@ -74,6 +74,7 @@ public class LedgerPostingService {
         }
         requireBalanced(entry.getItems());
         requirePostingAccountsOfCompany(entry.getItems(), companyId);
+        requireCurrencyConsistency(entry.getItems(), functionalCurrencyOf(entry));
         if (periodRule == PeriodRule.MUST_BE_OPEN) {
             periodService.validateDateIsOpen(entry.getEntryDate(), companyId);
         }
@@ -104,6 +105,7 @@ public class LedgerPostingService {
         }
         requireBalanced(entry.getItems());
         requirePostingAccountsOfCompany(entry.getItems(), companyId);
+        requireCurrencyConsistency(entry.getItems(), functionalCurrencyOf(entry));
         periodService.validateDateIsOpen(entry.getEntryDate(), companyId);
 
         JournalEntry saved = repository.saveAndFlush(entry);
@@ -126,6 +128,63 @@ public class LedgerPostingService {
         log.info("LEDGER_ANNULLED | company: {} | number: {}",
                 entry.getCompany() == null ? null : entry.getCompany().getId(), saved.getDocumentNumber());
         return saved;
+    }
+
+    private static String functionalCurrencyOf(JournalEntry entry) {
+        String currency = entry.getCompany() == null ? null : entry.getCompany().getFunctionalCurrency();
+        return currency == null || currency.isBlank() ? "COP" : currency;
+    }
+
+    /**
+     * C4 (2026-12-05): every line has a currency of origin. Empty = the
+     * functional one (and then no foreign amount or rate). In another
+     * currency, amountFx and fxRate are required and debit/credit (always in
+     * the functional currency) must be amountFx x fxRate rounded to cents --
+     * one cent of tolerance for the module's own rounding.
+     */
+    public static void requireCurrencyConsistency(List<JournalEntryItem> items, String functionalCurrency) {
+        for (int i = 0; i < items.size(); i++) {
+            JournalEntryItem item = items.get(i);
+            String line = "Line " + (i + 1) + ": ";
+            String currency = item.getCurrency() == null || item.getCurrency().isBlank()
+                    ? functionalCurrency : item.getCurrency().trim().toUpperCase();
+            if (currency.length() != 3 || !isIsoCurrency(currency)) {
+                throw new InvalidOperationException(line + "unknown currency " + currency + ".", "INVALID_CURRENCY");
+            }
+            item.setCurrency(currency);
+
+            if (currency.equals(functionalCurrency)) {
+                if (item.getAmountFx() != null || item.getFxRate() != null) {
+                    throw new InvalidOperationException(line + "a line in " + functionalCurrency
+                            + " has no foreign amount or rate.", "FX_NOT_ALLOWED_IN_FUNCTIONAL_CURRENCY");
+                }
+                continue;
+            }
+            BigDecimal fx = item.getAmountFx();
+            BigDecimal rate = item.getFxRate();
+            if (fx == null || rate == null || fx.signum() <= 0 || rate.signum() <= 0) {
+                throw new InvalidOperationException(line + "a line in " + currency
+                        + " needs its amount and exchange rate (both greater than zero).", "FX_AMOUNT_AND_RATE_REQUIRED");
+            }
+            BigDecimal expected = fx.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+            BigDecimal debit = item.getDebit() == null ? BigDecimal.ZERO : item.getDebit();
+            BigDecimal credit = item.getCredit() == null ? BigDecimal.ZERO : item.getCredit();
+            BigDecimal posted = debit.signum() != 0 ? debit : credit;
+            if (posted.subtract(expected).abs().compareTo(new BigDecimal("0.01")) > 0) {
+                throw new InvalidOperationException(line + currency + " " + fx.toPlainString() + " x "
+                        + rate.toPlainString() + " = " + expected.toPlainString() + " " + functionalCurrency
+                        + ", but the line has " + posted.toPlainString() + ".", "FX_AMOUNT_MISMATCH");
+            }
+        }
+    }
+
+    private static boolean isIsoCurrency(String code) {
+        try {
+            java.util.Currency.getInstance(code);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     /**

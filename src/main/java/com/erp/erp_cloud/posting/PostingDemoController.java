@@ -31,8 +31,14 @@ import java.util.UUID;
 public class PostingDemoController {
 
     /** What a pretend module document would post. documentId empty = a new one each time. */
+    /**
+     * C4: currency + amountFx + fxRate make both lines foreign-currency lines;
+     * then amount (in pesos) defaults to amountFx x fxRate -- send a different
+     * amount to see the ledger reject it.
+     */
     public record DemoRequest(Long documentTypeId, Long debitAccountId, Long creditAccountId,
-                              BigDecimal amount, LocalDate entryDate, String documentId, String description) {
+                              BigDecimal amount, LocalDate entryDate, String documentId, String description,
+                              String currency, BigDecimal amountFx, BigDecimal fxRate) {
     }
 
     private final PostingRequestService requests;
@@ -51,7 +57,11 @@ public class PostingDemoController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> enqueue(@RequestBody DemoRequest body) {
         String documentId = body.documentId() == null || body.documentId().isBlank()
                 ? "DEMO-" + UUID.randomUUID().toString().substring(0, 8) : body.documentId().trim();
-        BigDecimal amount = body.amount() == null ? new BigDecimal("1000.00") : body.amount();
+        boolean foreign = body.currency() != null && !body.currency().isBlank();
+        BigDecimal amount = body.amount() != null ? body.amount()
+                : foreign && body.amountFx() != null && body.fxRate() != null
+                ? body.amountFx().multiply(body.fxRate()).setScale(2, java.math.RoundingMode.HALF_UP)
+                : new BigDecimal("1000.00");
 
         JournalEntryRequest.ItemRequest debit = new JournalEntryRequest.ItemRequest();
         debit.setAccountId(body.debitAccountId());
@@ -61,6 +71,13 @@ public class PostingDemoController {
         credit.setAccountId(body.creditAccountId());
         credit.setCredit(amount);
         credit.setDescription("Demo " + documentId);
+        if (foreign) {
+            for (JournalEntryRequest.ItemRequest line : List.of(debit, credit)) {
+                line.setCurrency(body.currency());
+                line.setAmountFx(body.amountFx());
+                line.setFxRate(body.fxRate());
+            }
+        }
 
         JournalEntryRequest entry = new JournalEntryRequest();
         entry.setDocumentTypeId(body.documentTypeId());

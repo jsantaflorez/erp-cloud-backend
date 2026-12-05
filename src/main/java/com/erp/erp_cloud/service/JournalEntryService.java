@@ -309,6 +309,11 @@ public class JournalEntryService extends TenantAwareService {
             item.setDebit(scaleAmount(itemDto.getDebit()));
             item.setCredit(scaleAmount(itemDto.getCredit()));
             item.setDescription(itemDto.getDescription());
+            // C4: currency of origin (null = functional; LedgerPostingService checks it).
+            item.setCurrency(itemDto.getCurrency() == null || itemDto.getCurrency().isBlank()
+                    ? null : itemDto.getCurrency().trim().toUpperCase());
+            item.setAmountFx(itemDto.getAmountFx());
+            item.setFxRate(itemDto.getFxRate());
 
             // Handle optional fields based on account configuration
             handleThirdParty(item, itemDto, account, companyId, keptInactiveThirdPartyIds);
@@ -464,6 +469,10 @@ public class JournalEntryService extends TenantAwareService {
             line.setCostCenter(source.getCostCenter());
             line.setTax(source.getTax());
             line.setTaxBase(source.getTaxBase());
+            // C4: the reverse keeps the line's currency, amount and rate.
+            line.setCurrency(source.getCurrency());
+            line.setAmountFx(source.getAmountFx());
+            line.setFxRate(source.getFxRate());
             reversal.addItem(line);
         }
         // Mirror of a balanced entry is balanced; checked anyway, it is cheap.
