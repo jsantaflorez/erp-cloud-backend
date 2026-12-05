@@ -83,6 +83,10 @@ public class JournalEntryResponseDTO {
         // a posted entry's own response.
         private String taxCategory;
         private BigDecimal taxRate;
+        // C4: currency of origin; amountFx/fxRate only for a foreign-currency line.
+        private String currency;
+        private BigDecimal amountFx;
+        private BigDecimal fxRate;
         private BigDecimal taxBase;
     }
 }

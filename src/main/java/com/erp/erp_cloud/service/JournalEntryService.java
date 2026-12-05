@@ -1293,6 +1293,9 @@ public class JournalEntryService extends TenantAwareService {
                     i.setDebit(item.getDebit());
                     i.setCredit(item.getCredit());
                     i.setDescription(item.getDescription());
+                    i.setCurrency(item.getCurrency());
+                    i.setAmountFx(item.getAmountFx());
+                    i.setFxRate(item.getFxRate());
 
                     if (item.getThirdParty() != null) {
                         i.setThirdPartyId(item.getThirdParty().getId());

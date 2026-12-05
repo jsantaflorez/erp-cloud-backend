@@ -75,6 +75,20 @@ public class JournalEntryItem extends BaseEntity implements Serializable {
     @Column(name = "tax_base", precision = 18, scale = 2)
     private BigDecimal taxBase;
 
+    // C4 (2026-12-05, V20): currency the line was originated in. debit/credit
+    // are ALWAYS in the company's functional currency; for a foreign-currency
+    // line, amountFx is the amount in that currency and fxRate the functional
+    // units per unit, with debit/credit = amountFx x fxRate (checked by
+    // LedgerPostingService). In the functional currency both stay null.
+    @Column(name = "currency", nullable = false, length = 3, columnDefinition = "char(3)")
+    private String currency = "COP";
+
+    @Column(name = "amount_fx", precision = 20, scale = 4)
+    private BigDecimal amountFx;
+
+    @Column(name = "fx_rate", precision = 20, scale = 10)
+    private BigDecimal fxRate;
+
     /**
      * Validates the item before persisting to the database.
      *

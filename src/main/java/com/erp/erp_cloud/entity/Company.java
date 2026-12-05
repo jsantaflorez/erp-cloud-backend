@@ -116,6 +116,12 @@ public class Company implements Serializable {
     @Column(name = "logo_data_url", columnDefinition = "LONGTEXT")
     private String logoDataUrl;
 
+    // C4 (2026-12-05, V20): currency of the books (ISO 4217). Every
+    // debit/credit is in this currency; see JournalEntryItem.currency.
+    @Builder.Default
+    @Column(name = "functional_currency", nullable = false, length = 3, columnDefinition = "char(3)")
+    private String functionalCurrency = "COP";
+
     // Signature-block settings for legal documents (2026-11-09) -- see
     // claude/progreso-2026-11-09.md. Company-level, not per-template: a
     // legal representative/accountant doesn't change between document
