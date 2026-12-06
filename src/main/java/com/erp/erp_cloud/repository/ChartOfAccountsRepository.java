@@ -151,6 +151,11 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
             "AND :code LIKE CONCAT(c.code, '%') ORDER BY c.code")
     List<ChartOfAccounts> findCodePrefixesOf(@Param("companyId") Long companyId, @Param("code") String code);
 
+    /** 2026-12-06 (Balance General diagnostics): posting accounts with these codes. */
+    @Query("SELECT c FROM ChartOfAccounts c WHERE c.company.id = :companyId AND c.postingAccount = true AND c.code IN :codes")
+    List<ChartOfAccounts> findPostingByCodes(@Param("companyId") Long companyId,
+                                             @Param("codes") java.util.Collection<String> codes);
+
     /**
      * Functional searches for UI using custom JPQL to ensure multi-tenant security.
      */

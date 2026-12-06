@@ -88,15 +88,19 @@ public class FinancialStatementService extends TenantAwareService {
         // before closing -- see appendUnclosedCurrentYearResult() for
         // the full rationale.
         appendUnclosedCurrentYearResult(equitySections, companyId, asOfDate);
+        // 2026-12-06: same for earlier years that were never closed.
+        appendUnclosedPriorYearsResult(equitySections, companyId, asOfDate);
 
         BigDecimal totalEquity = calculateTotal(equitySections);
 
         // 5. Verify the accounting equation
         boolean isBalanced = verifyAccountingEquation(totalAssets, totalLiabilities, totalEquity);
 
+        List<BalanceDiagnostic> diagnostics = null;
         if (!isBalanced) {
             log.error("BALANCE SHEET OUT OF BALANCE! Assets: {}, Liabilities: {}, Equity: {}",
                     totalAssets, totalLiabilities, totalEquity);
+            diagnostics = diagnoseImbalance(companyId, asOfDate, accountBalances);
         }
 
         // 6. Build and return the report
@@ -111,6 +115,7 @@ public class FinancialStatementService extends TenantAwareService {
                 .totalEquity(totalEquity)
                 .totalLiabilitiesAndEquity(totalLiabilities.add(totalEquity))
                 .balanced(isBalanced)
+                .diagnostics(diagnostics)
                 .generatedAt(LocalDateTime.now())
                 .build();
 
@@ -296,6 +301,116 @@ public class FinancialStatementService extends TenantAwareService {
     }
 
     /**
+     * 2026-12-06 (found testing C6 in ERP Demo): a year before asOfDate's
+     * that was never closed keeps its result in the Ingresos/Gastos/Costos
+     * accounts, which the Balance never reads -- the report came out
+     * "Fuera de Balance" by exactly that year's result. Decided with the
+     * user: show it in Patrimonio as "Resultados de ejercicios anteriores
+     * sin cerrar", one line per year, so the report balances and says why.
+     */
+    private void appendUnclosedPriorYearsResult(
+            List<BalanceSheetSection> equitySections, Long companyId, LocalDate asOfDate) {
+        LocalDate first = journalEntryRepository.findFirstEntryDate(companyId);
+        if (first == null) {
+            return;
+        }
+        List<BalanceSheetSection.AccountLine> lines = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (int y = first.getYear(); y < asOfDate.getYear(); y++) {
+            if (accountingPeriodRepository.existsByCompanyIdAndYearAndYearCloseTrue(companyId, y)) {
+                continue;
+            }
+            BigDecimal net = getIncomeStatement(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31)).getNetIncome();
+            if (net == null || net.signum() == 0) {
+                continue;
+            }
+            lines.add(BalanceSheetSection.AccountLine.builder()
+                    .accountCode("")
+                    .accountName((net.signum() > 0 ? "Utilidad" : "Pérdida") + " del ejercicio " + y + " (año sin cerrar)")
+                    .balance(net.abs())
+                    .contra(net.signum() < 0)
+                    .build());
+            total = total.add(net);
+        }
+        if (lines.isEmpty()) {
+            return;
+        }
+        equitySections.add(BalanceSheetSection.builder()
+                .sectionName("Prior Years Result (Unclosed)")
+                .sectionNameEs("Resultados de ejercicios anteriores sin cerrar")
+                .accountLines(lines)
+                .sectionTotal(total)
+                .displayOrder(Integer.MAX_VALUE - 2)
+                .build());
+    }
+
+    /**
+     * 2026-12-06: when the Balance does not balance, looks for what explains
+     * it -- entries whose debits and credits differ, and accounts with a
+     * balance that enter neither the Balance (BALANCE_SHEET + class 1-3) nor
+     * the year's result (INCOME_STATEMENT + closes at year end + class 4-6).
+     */
+    private List<BalanceDiagnostic> diagnoseImbalance(
+            Long companyId, LocalDate asOfDate, Map<String, BigDecimal> accountBalances) {
+        List<BalanceDiagnostic> out = new ArrayList<>();
+
+        List<BalanceDiagnostic.Item> unbalanced = new ArrayList<>();
+        BigDecimal unbalancedTotal = BigDecimal.ZERO;
+        for (Object[] r : journalEntryRepository.findUnbalancedEntries(companyId, asOfDate)) {
+            BigDecimal diff = (BigDecimal) r[2];
+            unbalanced.add(new BalanceDiagnostic.Item(String.valueOf(r[0]), String.valueOf(r[1]), diff));
+            unbalancedTotal = unbalancedTotal.add(diff);
+        }
+        if (!unbalanced.isEmpty()) {
+            out.add(new BalanceDiagnostic("UNBALANCED_ENTRIES", unbalancedTotal, unbalanced));
+        }
+
+        List<String> withBalance = accountBalances.entrySet().stream()
+                .filter(e -> e.getValue() != null && e.getValue().signum() != 0)
+                .map(Map.Entry::getKey)
+                .toList();
+        List<BalanceDiagnostic.Item> unclassified = new ArrayList<>();
+        BigDecimal unclassifiedTotal = BigDecimal.ZERO;
+        if (!withBalance.isEmpty()) {
+            for (ChartOfAccounts a : chartOfAccountsRepository.findPostingByCodes(companyId, withBalance)) {
+                if (entersBalanceOrResult(a)) {
+                    continue;
+                }
+                BigDecimal raw = accountBalances.get(a.getCode());
+                unclassified.add(new BalanceDiagnostic.Item(
+                        a.getCode() + " " + a.getName(),
+                        "Clase: " + (a.getAccountClass() == null ? "-" : a.getAccountClass().getDisplayNameEs())
+                                + " · Estado: " + (a.getFinancialStatement() == null ? "-" : a.getFinancialStatement().getDisplayNameEs())
+                                + (a.getFinancialStatement() == com.erp.erp_cloud.enums.FinancialStatement.INCOME_STATEMENT
+                                        && !a.isClosesAtYearEnd() ? " · no cierra al final del año" : ""),
+                        raw));
+                unclassifiedTotal = unclassifiedTotal.add(raw);
+            }
+        }
+        if (!unclassified.isEmpty()) {
+            unclassified.sort(Comparator.comparing(BalanceDiagnostic.Item::getLabel));
+            out.add(new BalanceDiagnostic("UNCLASSIFIED_ACCOUNTS", unclassifiedTotal, unclassified));
+        }
+
+        if (out.isEmpty()) {
+            out.add(new BalanceDiagnostic("UNEXPLAINED", null, List.of()));
+        }
+        return out;
+    }
+
+    private static boolean entersBalanceOrResult(ChartOfAccounts a) {
+        AccountClass c = a.getAccountClass();
+        if (a.getFinancialStatement() == com.erp.erp_cloud.enums.FinancialStatement.BALANCE_SHEET) {
+            return c == AccountClass.ASSET || c == AccountClass.LIABILITY || c == AccountClass.EQUITY;
+        }
+        if (a.getFinancialStatement() == com.erp.erp_cloud.enums.FinancialStatement.INCOME_STATEMENT) {
+            return a.isClosesAtYearEnd()
+                    && (c == AccountClass.REVENUE || c == AccountClass.EXPENSE || c == AccountClass.COST);
+        }
+        return false;
+    }
+
+    /**
      * Generic method to build sections for a specific account class.
      *
      * BUG FIX (2026-10-10): sectionTotal used to be a sum of each line's
@@ -345,6 +460,7 @@ public class FinancialStatementService extends TenantAwareService {
                             .accountCode(accountCode)
                             .accountName(accountName)
                             .balance(orientedBalance.abs()) // Always positive in display
+                            .contra(orientedBalance.signum() < 0) // shown in parentheses
                             .build();
 
                     categorizedAccounts

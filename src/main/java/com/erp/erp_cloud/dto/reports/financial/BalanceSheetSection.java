@@ -100,6 +100,13 @@ public class BalanceSheetSection implements FinancialSection{
         private BigDecimal balance;
 
         /**
+         * True when the balance works AGAINST its class (e.g. a bank account
+         * with a credit balance, IVA descontable inside Pasivos): balance
+         * stays positive and the screen shows it in parentheses.
+         */
+        private boolean contra;
+
+        /**
          * Returns formatted account description.
          * Example: "110505 - Caja General"
          */

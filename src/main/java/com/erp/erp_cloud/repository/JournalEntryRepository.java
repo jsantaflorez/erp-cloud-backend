@@ -168,6 +168,27 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
      * can't resurrect zero-activity dead accounts -- only genuinely
      * historical balances.
      */
+    /** 2026-12-06: date of the company's first entry (null = no entries). */
+    @Query("SELECT MIN(je.entryDate) FROM JournalEntry je WHERE je.company.id = :companyId AND je.active = true")
+    LocalDate findFirstEntryDate(@Param("companyId") Long companyId);
+
+    /**
+     * 2026-12-06 (Balance General diagnostics): entries up to the date whose
+     * debits and credits differ -- document number, date, debit - credit.
+     */
+    @Query("""
+        SELECT je.documentNumber, je.entryDate, SUM(i.debit) - SUM(i.credit)
+        FROM JournalEntry je
+        JOIN je.items i
+        WHERE je.company.id = :companyId
+          AND je.active = true
+          AND je.entryDate <= :asOfDate
+        GROUP BY je.id, je.documentNumber, je.entryDate
+        HAVING SUM(i.debit) <> SUM(i.credit)
+        ORDER BY je.entryDate
+    """)
+    List<Object[]> findUnbalancedEntries(@Param("companyId") Long companyId, @Param("asOfDate") LocalDate asOfDate);
+
     @Query("""
         SELECT 
             a.code,

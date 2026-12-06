@@ -568,4 +568,38 @@ class FinancialStatementServiceTest {
         verify(chartOfAccountsRepository).getPeriodActivityExcludingClosingEntries(eq(COMPANY_ID), eq(start), eq(end));
         verify(chartOfAccountsRepository, never()).getPeriodActivity(any(), any(), any());
     }
+
+    @Test
+    @DisplayName("Año anterior sin cerrar: su resultado entra a Patrimonio como 'Resultados de ejercicios anteriores sin cerrar' y el Balance cuadra")
+    void getBalanceSheet_priorYearNotClosed_addsItsResultToEquity() {
+        LocalDate priorStart = LocalDate.of(2024, 1, 1);
+        LocalDate priorEnd = LocalDate.of(2024, 12, 31);
+        when(journalEntryRepository.findFirstEntryDate(eq(COMPANY_ID))).thenReturn(LocalDate.of(2024, 3, 1));
+        when(chartOfAccountsRepository.getAccountsForIncomeStatement(
+                eq(COMPANY_ID), eq(AccountClass.REVENUE), eq(priorStart), eq(priorEnd)))
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{"413505", "Ventas", AccountCategory.SALES_REVENUE, 1, new BigDecimal("-542000.00")}
+                ));
+        // Caja holds the 542,000 of 2024's sales; the 2025 activity is empty.
+        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), any(LocalDate.class), eq(AS_OF_DATE)))
+                .thenReturn(List.<Object[]>of(
+                        new Object[]{"110505", "D", new BigDecimal("542000.00"), BigDecimal.ZERO},
+                        new Object[]{"413505", "C", BigDecimal.ZERO, new BigDecimal("542000.00")}
+                ));
+        when(chartOfAccountsRepository.getAccountsForBalanceSheet(eq(COMPANY_ID), eq(AccountClass.ASSET)))
+                .thenReturn(List.<Object[]>of(new Object[]{"110505", "Caja", AccountCategory.CASH_AND_EQUIVALENTS, 1}));
+        when(chartOfAccountsRepository.getAccountsForBalanceSheet(eq(COMPANY_ID), eq(AccountClass.LIABILITY)))
+                .thenReturn(List.of());
+
+        BalanceSheetReport report = service.getBalanceSheet(AS_OF_DATE);
+
+        BalanceSheetSection prior = report.getEquitySections().stream()
+                .filter(s -> s.getSectionNameEs().equals("Resultados de ejercicios anteriores sin cerrar"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(prior.getSectionTotal()).isEqualByComparingTo(new BigDecimal("542000.00"));
+        assertThat(prior.getAccountLines().get(0).getAccountName()).contains("2024");
+        assertThat(report.isBalanced()).isTrue();
+        assertThat(report.getDiagnostics()).isNull();
+    }
 }

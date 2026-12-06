@@ -109,6 +109,9 @@ public class BalanceSheetReport {
      */
     private boolean balanced;
 
+    /** Only when not balanced: what the report could find that explains the difference. */
+    private List<BalanceDiagnostic> diagnostics;
+
     // ═══════════════════════════════════════════════════════════
     // HELPER METHODS
     // ═══════════════════════════════════════════════════════════
