@@ -69,6 +69,15 @@ public class AccountingPeriodService extends TenantAwareService {
     // Bitácora general (2026-12-04): closing and reopening months and years.
     private final AuditLogService audit;
 
+    // C6: setter-injected (not part of the generated constructor, so the
+    // unit tests keep building this service as before; null there = no-op).
+    private AccountPeriodBalanceService periodBalances;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPeriodBalances(AccountPeriodBalanceService periodBalances) {
+        this.periodBalances = periodBalances;
+    }
+
     // ═══════════════════════════════════════════════════════════
     // QUERY METHODS (Optimized with Your Original Tenant Context)
     // ═══════════════════════════════════════════════════════════
@@ -302,6 +311,10 @@ public class AccountingPeriodService extends TenantAwareService {
         period.setClosingEntry(closingEntry);
 
         AccountingPeriod saved = repository.save(period);
+        // C6: December again, now with the closing entry in it.
+        if (periodBalances != null) {
+            periodBalances.rebuild(companyId, year, 12);
+        }
 
         regenerateOpeningBalancesForNextYear(companyId, year);
 
@@ -710,6 +723,9 @@ public class AccountingPeriodService extends TenantAwareService {
         period.setClosingNotes(notes);
 
         AccountingPeriodResponseDTO closed = mapToResponseDTO(repository.save(period));
+        if (periodBalances != null) {
+            periodBalances.rebuild(companyId, year, month);
+        }
         String label = year + "-" + String.format("%02d", month);
         audit.record(AuditEvent.of(AuditAction.CLOSE, AuditEntity.ACCOUNTING_PERIOD, label, label).withReason(notes));
         return closed;
@@ -730,6 +746,9 @@ public class AccountingPeriodService extends TenantAwareService {
         period.setReopeningNotes(notes);
 
         AccountingPeriodResponseDTO reopened = mapToResponseDTO(repository.save(period));
+        if (periodBalances != null) {
+            periodBalances.invalidate(companyId, LocalDate.of(year, month, 1));
+        }
         String label = year + "-" + String.format("%02d", month);
         audit.record(AuditEvent.of(AuditAction.REOPEN, AuditEntity.ACCOUNTING_PERIOD, label, label).withReason(notes));
         return reopened;

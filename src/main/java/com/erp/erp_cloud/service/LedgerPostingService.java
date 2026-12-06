@@ -53,6 +53,22 @@ public class LedgerPostingService {
     private final DocumentTypeService docTypeService;
     private final AccountingPeriodService periodService;
 
+    // C6: setter-injected so the existing constructors (and unit tests) stay
+    // as they are; null in plain unit tests = no monthly summary to drop.
+    private AccountPeriodBalanceService periodBalances;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPeriodBalances(AccountPeriodBalanceService periodBalances) {
+        this.periodBalances = periodBalances;
+    }
+
+    /** C6: any write into a month makes its monthly summary stale. */
+    private void invalidateMonth(JournalEntry entry) {
+        if (periodBalances != null && entry.getCompany() != null) {
+            periodBalances.invalidate(entry.getCompany().getId(), entry.getEntryDate());
+        }
+    }
+
     // @Lazy: AccountingPeriodService will itself post its closing entry
     // through this service; the lazy proxy breaks that constructor cycle.
     public LedgerPostingService(JournalEntryRepository repository,
@@ -80,6 +96,7 @@ public class LedgerPostingService {
         }
 
         assignDocumentNumber(entry, companyId);
+        invalidateMonth(entry);
 
         JournalEntry saved = repository.save(entry);
         log.info("LEDGER_POSTED | company: {} | number: {} | origin: {} | lines: {}",
@@ -108,6 +125,7 @@ public class LedgerPostingService {
         requireBalanced(entry.getItems());
         requirePostingAccountsOfCompany(entry.getItems(), companyId);
         periodService.validateDateIsOpen(entry.getEntryDate(), companyId);
+        invalidateMonth(entry);
 
         JournalEntry saved = repository.saveAndFlush(entry);
         log.info("LEDGER_CHANGED | company: {} | number: {}", companyId, saved.getDocumentNumber());
@@ -125,6 +143,7 @@ public class LedgerPostingService {
         if (!entry.isAnnulled()) {
             throw new IllegalStateException("saveAnnulment() needs an entry already marked annulled.");
         }
+        invalidateMonth(entry);
         JournalEntry saved = repository.save(entry);
         log.info("LEDGER_ANNULLED | company: {} | number: {}",
                 entry.getCompany() == null ? null : entry.getCompany().getId(), saved.getDocumentNumber());
