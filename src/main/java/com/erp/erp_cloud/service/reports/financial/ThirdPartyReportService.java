@@ -60,9 +60,20 @@ public class ThirdPartyReportService extends TenantAwareService {
         // - credits, not nature-aware -- see repository Javadoc). Two query
         // variants: with or without the optional cost center filter,
         // instead of one query with a null-guarded LEFT JOIN condition.
+        // C6 paso 3: closed months from the monthly summary, the rest live.
+        com.erp.erp_cloud.service.AccountPeriodBalanceService.Split split = balanceSplit(companyId, startDate);
+        boolean summarized = split.untilIdx() > 0;
         List<Object[]> openingBalanceRows = ccFilter == null
-                ? journalEntryRepository.getThirdPartyOpeningBalances(companyId, startDate, startCode, endCode, tpFilter)
-                : journalEntryRepository.getThirdPartyOpeningBalancesForCostCenter(companyId, startDate, startCode, endCode, tpFilter, ccFilter);
+                ? ReportRows.merge(
+                        summarized ? periodSummaries().thirdPartyOpeningBalances(
+                                companyId, split.untilIdx(), startCode, endCode, tpFilter) : List.of(),
+                        journalEntryRepository.getThirdPartyOpeningBalances(
+                                companyId, split.liveFrom(), startDate, startCode, endCode, tpFilter), 8, 8)
+                : ReportRows.merge(
+                        summarized ? periodSummaries().thirdPartyOpeningBalancesForCostCenter(
+                                companyId, split.untilIdx(), startCode, endCode, tpFilter, ccFilter) : List.of(),
+                        journalEntryRepository.getThirdPartyOpeningBalancesForCostCenter(
+                                companyId, split.liveFrom(), startDate, startCode, endCode, tpFilter, ccFilter), 8, 8);
 
         Map<String, BigDecimal> openingBalancesMap = openingBalanceRows.stream()
                 .collect(Collectors.toMap(

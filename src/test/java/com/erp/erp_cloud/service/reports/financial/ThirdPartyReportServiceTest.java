@@ -110,7 +110,7 @@ class ThirdPartyReportServiceTest {
 
         // Opening balance: 1,000,000 net Debit already accumulated for this third party.
         when(journalEntryRepository.getThirdPartyOpeningBalances(
-                eq(COMPANY_ID), eq(start), eq(START_CODE), eq(END_CODE), isNull()))
+                eq(COMPANY_ID), any(LocalDate.class), eq(start), eq(START_CODE), eq(END_CODE), isNull()))
                 .thenReturn(List.<Object[]>of(new Object[]{
                         1L, "900123456", "GAMBITO DE REINA LTDA.", null, null, null, null, null,
                         new BigDecimal("1000000.00")
@@ -159,7 +159,7 @@ class ThirdPartyReportServiceTest {
         LocalDate start = LocalDate.of(2026, 1, 1);
         LocalDate end = LocalDate.of(2026, 1, 31);
 
-        when(journalEntryRepository.getThirdPartyOpeningBalances(any(), any(), any(), any(), any()))
+        when(journalEntryRepository.getThirdPartyOpeningBalances(any(), any(), any(), any(), any(), any()))
                 .thenReturn(List.<Object[]>of(new Object[]{
                         2L, "800999888", "PROVEEDOR ACTIVO S.A.S.", null, null, null, null, null,
                         new BigDecimal("500.00")
@@ -186,7 +186,7 @@ class ThirdPartyReportServiceTest {
         ChartOfAccounts ventas = account("413554", "Venta de Maquinaria", AccountNature.C);
 
         when(journalEntryRepository.getThirdPartyOpeningBalances(
-                eq(COMPANY_ID), eq(start), eq(START_CODE), eq(END_CODE), eq("900123456")))
+                eq(COMPANY_ID), any(LocalDate.class), eq(start), eq(START_CODE), eq(END_CODE), eq("900123456")))
                 .thenReturn(List.of());
         when(journalEntryRepository.findItemsForThirdPartyAuxiliary(
                 eq(COMPANY_ID), eq(start), eq(end), eq(START_CODE), eq(END_CODE), eq("900123456")))
@@ -219,7 +219,7 @@ class ThirdPartyReportServiceTest {
         lineWithCc.setCostCenter(ventasCC);
 
         when(journalEntryRepository.getThirdPartyOpeningBalancesForCostCenter(
-                eq(COMPANY_ID), eq(start), eq(START_CODE), eq(END_CODE), isNull(), eq("2001")))
+                eq(COMPANY_ID), any(LocalDate.class), eq(start), eq(START_CODE), eq(END_CODE), isNull(), eq("2001")))
                 .thenReturn(List.of());
         when(journalEntryRepository.findItemsForThirdPartyAuxiliaryByCostCenter(
                 eq(COMPANY_ID), eq(start), eq(end), eq(START_CODE), eq(END_CODE), isNull(), eq("2001")))

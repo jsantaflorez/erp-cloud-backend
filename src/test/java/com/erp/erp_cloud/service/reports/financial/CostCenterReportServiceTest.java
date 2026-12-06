@@ -104,7 +104,7 @@ class CostCenterReportServiceTest {
 
         // Opening balance: 1,000,000 net Debit already accumulated for this cost center.
         when(journalEntryRepository.getCostCenterOpeningBalances(
-                eq(COMPANY_ID), eq(start), eq(START_CODE), eq(END_CODE), isNull()))
+                eq(COMPANY_ID), any(LocalDate.class), eq(start), eq(START_CODE), eq(END_CODE), isNull()))
                 .thenReturn(List.<Object[]>of(new Object[]{"CC-VENTAS", "Ventas", new BigDecimal("1000000.00")}));
 
         JournalEntryItem debitLine = item(entry(LocalDate.of(2026, 1, 10), "CE-001"),
@@ -145,7 +145,7 @@ class CostCenterReportServiceTest {
         LocalDate start = LocalDate.of(2026, 1, 1);
         LocalDate end = LocalDate.of(2026, 1, 31);
 
-        when(journalEntryRepository.getCostCenterOpeningBalances(any(), any(), any(), any(), any()))
+        when(journalEntryRepository.getCostCenterOpeningBalances(any(), any(), any(), any(), any(), any()))
                 .thenReturn(List.<Object[]>of(new Object[]{"CC-ADMIN", "Administración", new BigDecimal("500.00")}));
         when(journalEntryRepository.findItemsForCostCenterAuxiliary(any(), any(), any(), any(), any(), any()))
                 .thenReturn(List.of());
@@ -165,7 +165,7 @@ class CostCenterReportServiceTest {
         LocalDate end = LocalDate.of(2026, 12, 31);
 
         when(journalEntryRepository.getCostCenterOpeningBalances(
-                eq(COMPANY_ID), eq(start), eq(START_CODE), eq(END_CODE), eq("CC-VENTAS")))
+                eq(COMPANY_ID), any(LocalDate.class), eq(start), eq(START_CODE), eq(END_CODE), eq("CC-VENTAS")))
                 .thenReturn(List.<Object[]>of(new Object[]{"CC-VENTAS", "Ventas", new BigDecimal("0")}));
         when(journalEntryRepository.findItemsForCostCenterAuxiliary(
                 eq(COMPANY_ID), eq(start), eq(end), eq(START_CODE), eq(END_CODE), eq("CC-VENTAS")))

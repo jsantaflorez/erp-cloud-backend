@@ -79,4 +79,69 @@ public interface AccountPeriodBalanceRepository extends JpaRepository<AccountPer
         ORDER BY a.code
     """)
     List<Object[]> accountBalances(@Param("companyId") Long companyId, @Param("untilIdx") int untilIdx);
+
+    /** Twin of JournalEntryRepository.getCostCenterOpeningBalances(). */
+    @Query("""
+        SELECT cc.code, cc.name,
+            COALESCE(SUM(CASE WHEN a.nature = 'D' THEN b.debit - b.credit ELSE b.credit - b.debit END), 0)
+        FROM AccountPeriodBalance b
+        JOIN b.costCenter cc
+        JOIN b.account a
+        WHERE b.companyId = :companyId
+          AND (b.year * 12 + b.month - 1) < :untilIdx
+          AND a.code BETWEEN :startCode AND :endCode
+          AND cc.code = COALESCE(:costCenterCode, cc.code)
+        GROUP BY cc.code, cc.name
+        ORDER BY cc.code ASC
+    """)
+    List<Object[]> costCenterOpeningBalances(@Param("companyId") Long companyId,
+                                             @Param("untilIdx") int untilIdx,
+                                             @Param("startCode") String startCode,
+                                             @Param("endCode") String endCode,
+                                             @Param("costCenterCode") String costCenterCode);
+
+    /** Twin of JournalEntryRepository.getThirdPartyOpeningBalances(). */
+    @Query("""
+        SELECT tp.id, tp.documentNumber, tp.businessName, tp.firstName, tp.middleName,
+            tp.lastName, tp.secondLastName, tp.tradeName,
+            COALESCE(SUM(b.debit - b.credit), 0)
+        FROM AccountPeriodBalance b
+        JOIN b.thirdParty tp
+        JOIN b.account a
+        WHERE b.companyId = :companyId
+          AND (b.year * 12 + b.month - 1) < :untilIdx
+          AND a.code BETWEEN :startCode AND :endCode
+          AND tp.documentNumber = COALESCE(:thirdPartyDocument, tp.documentNumber)
+        GROUP BY tp.id, tp.documentNumber, tp.businessName, tp.firstName, tp.middleName, tp.lastName, tp.secondLastName, tp.tradeName
+        ORDER BY tp.documentNumber ASC
+    """)
+    List<Object[]> thirdPartyOpeningBalances(@Param("companyId") Long companyId,
+                                             @Param("untilIdx") int untilIdx,
+                                             @Param("startCode") String startCode,
+                                             @Param("endCode") String endCode,
+                                             @Param("thirdPartyDocument") String thirdPartyDocument);
+
+    /** Twin of JournalEntryRepository.getThirdPartyOpeningBalancesForCostCenter(). */
+    @Query("""
+        SELECT tp.id, tp.documentNumber, tp.businessName, tp.firstName, tp.middleName,
+            tp.lastName, tp.secondLastName, tp.tradeName,
+            COALESCE(SUM(b.debit - b.credit), 0)
+        FROM AccountPeriodBalance b
+        JOIN b.thirdParty tp
+        JOIN b.account a
+        JOIN b.costCenter cc
+        WHERE b.companyId = :companyId
+          AND (b.year * 12 + b.month - 1) < :untilIdx
+          AND a.code BETWEEN :startCode AND :endCode
+          AND tp.documentNumber = COALESCE(:thirdPartyDocument, tp.documentNumber)
+          AND cc.code = :costCenterCode
+        GROUP BY tp.id, tp.documentNumber, tp.businessName, tp.firstName, tp.middleName, tp.lastName, tp.secondLastName, tp.tradeName
+        ORDER BY tp.documentNumber ASC
+    """)
+    List<Object[]> thirdPartyOpeningBalancesForCostCenter(@Param("companyId") Long companyId,
+                                                          @Param("untilIdx") int untilIdx,
+                                                          @Param("startCode") String startCode,
+                                                          @Param("endCode") String endCode,
+                                                          @Param("thirdPartyDocument") String thirdPartyDocument,
+                                                          @Param("costCenterCode") String costCenterCode);
 }

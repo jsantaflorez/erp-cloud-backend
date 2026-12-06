@@ -65,6 +65,22 @@ class PeriodBalancesReadIntegrationTest {
             assertThat(byKey(balances, 1, 2, 3))
                     .as("getAccountBalancesAsOfDate company %s as of %s", companyId, start.minusDays(1))
                     .isEqualTo(byKey(entries.getAccountBalancesAsOfDate(companyId, EVER, start.minusDays(1)), 1, 2, 3));
+            // C6 paso 3: cost center and third party openings (all accounts, no filter).
+            List<Object[]> cc = ReportRows.merge(
+                    split.untilIdx() > 0 ? periodBalances.summaries().costCenterOpeningBalances(
+                            companyId, split.untilIdx(), "0", "99999999999", null) : List.of(),
+                    entries.getCostCenterOpeningBalances(companyId, split.liveFrom(), start, "0", "99999999999", null), 2, 2);
+            assertThat(byKey(cc, 2, 2))
+                    .as("getCostCenterOpeningBalances company %s before %s", companyId, start)
+                    .isEqualTo(byKey(entries.getCostCenterOpeningBalances(companyId, EVER, start, "0", "99999999999", null), 2, 2));
+
+            List<Object[]> tp = ReportRows.merge(
+                    split.untilIdx() > 0 ? periodBalances.summaries().thirdPartyOpeningBalances(
+                            companyId, split.untilIdx(), "0", "99999999999", null) : List.of(),
+                    entries.getThirdPartyOpeningBalances(companyId, split.liveFrom(), start, "0", "99999999999", null), 8, 8);
+            assertThat(byKey(tp, 8, 8))
+                    .as("getThirdPartyOpeningBalances company %s before %s", companyId, start)
+                    .isEqualTo(byKey(entries.getThirdPartyOpeningBalances(companyId, EVER, start, "0", "99999999999", null), 8, 8));
             checked++;
         }
         assertThat(checked).isEqualTo(cases.size());

@@ -273,6 +273,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
         JOIN i.journalEntry je
         WHERE je.company.id = :companyId
           AND je.active = true
+          AND je.entryDate >= :liveFrom
           AND je.entryDate < :startDate
           AND a.code BETWEEN :startCode AND :endCode
           AND cc.code = COALESCE(:costCenterCode, cc.code)
@@ -281,6 +282,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
     """)
     List<Object[]> getCostCenterOpeningBalances(
             @Param("companyId") Long companyId,
+            @Param("liveFrom") LocalDate liveFrom,
             @Param("startDate") LocalDate startDate,
             @Param("startCode") String startCode,
             @Param("endCode") String endCode,
@@ -370,6 +372,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
         JOIN i.journalEntry je
         WHERE je.company.id = :companyId
           AND je.active = true
+          AND je.entryDate >= :liveFrom
           AND je.entryDate < :startDate
           AND a.code BETWEEN :startCode AND :endCode
           AND tp.documentNumber = COALESCE(:thirdPartyDocument, tp.documentNumber)
@@ -378,6 +381,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
     """)
     List<Object[]> getThirdPartyOpeningBalances(
             @Param("companyId") Long companyId,
+            @Param("liveFrom") LocalDate liveFrom,
             @Param("startDate") LocalDate startDate,
             @Param("startCode") String startCode,
             @Param("endCode") String endCode,
@@ -408,6 +412,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
         JOIN i.costCenter cc
         WHERE je.company.id = :companyId
           AND je.active = true
+          AND je.entryDate >= :liveFrom
           AND je.entryDate < :startDate
           AND a.code BETWEEN :startCode AND :endCode
           AND tp.documentNumber = COALESCE(:thirdPartyDocument, tp.documentNumber)
@@ -417,6 +422,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
     """)
     List<Object[]> getThirdPartyOpeningBalancesForCostCenter(
             @Param("companyId") Long companyId,
+            @Param("liveFrom") LocalDate liveFrom,
             @Param("startDate") LocalDate startDate,
             @Param("startCode") String startCode,
             @Param("endCode") String endCode,

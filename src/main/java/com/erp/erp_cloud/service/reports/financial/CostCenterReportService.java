@@ -58,8 +58,14 @@ public class CostCenterReportService extends TenantAwareService {
         // 1. Opening balances per cost center (nature already resolved
         // per-line inside the query -- see its Javadoc). One query call,
         // reused to build both the balance map and the name map below.
-        List<Object[]> openingBalanceRows = journalEntryRepository
-                .getCostCenterOpeningBalances(companyId, startDate, startCode, endCode, ccFilter);
+        // C6 paso 3: closed months from the monthly summary, the rest live.
+        com.erp.erp_cloud.service.AccountPeriodBalanceService.Split split = balanceSplit(companyId, startDate);
+        List<Object[]> openingBalanceRows = ReportRows.merge(
+                split.untilIdx() > 0
+                        ? periodSummaries().costCenterOpeningBalances(companyId, split.untilIdx(), startCode, endCode, ccFilter)
+                        : List.of(),
+                journalEntryRepository.getCostCenterOpeningBalances(
+                        companyId, split.liveFrom(), startDate, startCode, endCode, ccFilter), 2, 2);
 
         Map<String, BigDecimal> openingBalancesMap = openingBalanceRows.stream()
                 .collect(Collectors.toMap(
