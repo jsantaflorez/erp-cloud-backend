@@ -33,10 +33,18 @@ public class AccountPeriodBalanceService {
 
     private final JdbcTemplate jdbc;
     private final EntityManager entityManager;
+    private final com.erp.erp_cloud.repository.AccountPeriodBalanceRepository summaries;
 
-    public AccountPeriodBalanceService(JdbcTemplate jdbc, EntityManager entityManager) {
+    public AccountPeriodBalanceService(JdbcTemplate jdbc, EntityManager entityManager,
+                                       com.erp.erp_cloud.repository.AccountPeriodBalanceRepository summaries) {
         this.jdbc = jdbc;
         this.entityManager = entityManager;
+        this.summaries = summaries;
+    }
+
+    /** C6 paso 2: the summarized twins of the opening-balance queries. */
+    public com.erp.erp_cloud.repository.AccountPeriodBalanceRepository summaries() {
+        return summaries;
     }
 
     /** Recomputes the month's summary from the ledger and marks it complete. */
@@ -66,6 +74,47 @@ public class AccountPeriodBalanceService {
                 + "WHERE company_id = ? AND year = ? AND month = ?", companyId, year, month);
         log.info("PERIOD_BALANCES_BUILT | company: {} | period: {}-{} | rows: {}", companyId, year, month, rows);
         return rows;
+    }
+
+    /**
+     * C6 paso 2: how a report reads everything BEFORE {@code before}.
+     * Months [first ledger month, untilIdx) come from the summary; dates from
+     * liveFrom up to {@code before} are read live. Only an unbroken run of
+     * summarized months from the company's first entry is used, so a month
+     * whose summary was dropped (reopened, or written by the year-end
+     * closing) is read live together with everything after it.
+     * Month index = year * 12 + month - 1.
+     */
+    public Split split(Long companyId, LocalDate before) {
+        java.sql.Date first = jdbc.queryForObject(
+                "SELECT MIN(entry_date) FROM journal_entries WHERE company_id = ? AND is_active = 1",
+                java.sql.Date.class, companyId);
+        if (first == null || before == null) {
+            return Split.ALL_LIVE;
+        }
+        java.util.Set<Integer> summarized = new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT year * 12 + month - 1 FROM accounting_periods "
+                        + "WHERE company_id = ? AND balances_built_at IS NOT NULL",
+                Integer.class, companyId));
+        int idx = monthIndex(first.toLocalDate());
+        int target = monthIndex(before);
+        if (idx >= target) {
+            return Split.ALL_LIVE;
+        }
+        while (idx < target && summarized.contains(idx)) {
+            idx++;
+        }
+        return new Split(idx, LocalDate.of(idx / 12, idx % 12 + 1, 1));
+    }
+
+    public static int monthIndex(LocalDate date) {
+        return date.getYear() * 12 + date.getMonthValue() - 1;
+    }
+
+    /** untilIdx: summarized months are those with index below it; liveFrom: first date read live. */
+    public record Split(int untilIdx, LocalDate liveFrom) {
+        /** Nothing summarized: the whole history is read live. */
+        public static final Split ALL_LIVE = new Split(0, LocalDate.of(1900, 1, 1));
     }
 
     /** Drops the month's summary, if any; the month is read live from then on. */

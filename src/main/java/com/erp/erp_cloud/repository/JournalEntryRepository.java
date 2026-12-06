@@ -178,6 +178,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
         JOIN i.account a
         JOIN i.journalEntry je
         WHERE a.company.id = :companyId
+          AND je.entryDate >= :liveFrom
           AND je.entryDate <= :asOfDate
           AND je.active = true
           AND a.postingAccount = true
@@ -186,6 +187,7 @@ public interface JournalEntryRepository extends JpaRepository<JournalEntry, Long
     """)
     List<Object[]> getAccountBalancesAsOfDate(
             @Param("companyId") Long companyId,
+            @Param("liveFrom") LocalDate liveFrom,
             @Param("asOfDate") LocalDate asOfDate
     );
 

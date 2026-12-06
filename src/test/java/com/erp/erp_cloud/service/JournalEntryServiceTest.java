@@ -1388,7 +1388,7 @@ class JournalEntryServiceTest {
     @DisplayName("getTrialBalanceReport() populates companyName and a generatedAt with a time component")
     void getTrialBalanceReport_populatesCompanyNameAndGeneratedAt() {
         testCompany.setLegalName("ERP Demo Company S.A.S.");
-        when(accountRepository.getTrialBalance(eq(COMPANY_ID), any(LocalDate.class)))
+        when(accountRepository.getTrialBalance(eq(COMPANY_ID), any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(new ArrayList<>());
 
         var report = service.getTrialBalanceReport(LocalDate.now());
@@ -1403,7 +1403,7 @@ class JournalEntryServiceTest {
         testCompany.setLegalName("ERP Demo Company S.A.S.");
         LocalDate start = LocalDate.now().minusDays(30);
         LocalDate end = LocalDate.now();
-        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class)))
+        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(new ArrayList<>());
         when(accountRepository.getPeriodActivity(eq(COMPANY_ID), any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(new ArrayList<>());
@@ -1439,7 +1439,7 @@ class JournalEntryServiceTest {
 
         when(accountRepository.findByCompanyIdAndActiveTrueOrderByCodeAsc(COMPANY_ID))
                 .thenReturn(List.of(classHeader, groupHeader, leaf1, leaf2));
-        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class)))
+        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(List.of(
                         new Object[]{"110501", new BigDecimal("1000.00")},
                         new Object[]{"110502", new BigDecimal("500.00")}
@@ -1495,7 +1495,7 @@ class JournalEntryServiceTest {
 
         when(accountRepository.findByCompanyIdAndActiveTrueOrderByCodeAsc(COMPANY_ID))
                 .thenReturn(List.of(unusedHeader, unusedLeaf));
-        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class)))
+        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(new ArrayList<>());
         when(accountRepository.getPeriodActivity(eq(COMPANY_ID), any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(new ArrayList<>());
@@ -1522,7 +1522,7 @@ class JournalEntryServiceTest {
 
         when(accountRepository.findByCompanyIdAndActiveTrueOrderByCodeAsc(COMPANY_ID))
                 .thenReturn(List.of(leaf));
-        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class)))
+        when(accountRepository.getOpeningBalances(eq(COMPANY_ID), any(LocalDate.class), any(LocalDate.class)))
                 // Single-element List.of(new Object[]{...}) is the classic Java
                 // varargs ambiguity bug (infers List<Object> from the array's
                 // own elements instead of a 1-element List<Object[]>) -- type

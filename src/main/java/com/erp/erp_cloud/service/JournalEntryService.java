@@ -1009,6 +1009,24 @@ public class JournalEntryService extends TenantAwareService {
     // TRIAL BALANCE REPORTS
     // ═══════════════════════════════════════════════════════════
 
+    /** C6 paso 2: adds the summarized and the live trial balance lines per account, by code. */
+    private static List<TrialBalanceLine> mergeTrialBalance(List<TrialBalanceLine> summarized,
+                                                            List<TrialBalanceLine> live) {
+        if (summarized.isEmpty()) {
+            return live;
+        }
+        Map<String, TrialBalanceLine> byCode = new TreeMap<>();
+        for (List<TrialBalanceLine> part : List.of(summarized, live)) {
+            for (TrialBalanceLine l : part) {
+                byCode.merge(l.getAccountCode(), l, (a, b) -> new TrialBalanceLine(
+                        a.getAccountCode(), a.getAccountName(),
+                        a.getTotalDebit().add(b.getTotalDebit()),
+                        a.getTotalCredit().add(b.getTotalCredit())));
+            }
+        }
+        return new ArrayList<>(byCode.values());
+    }
+
     public TrialBalanceReport getTrialBalanceReport(LocalDate asOfDate) {
         Long companyId = currentTenantId();
         if (asOfDate == null) {
@@ -1017,7 +1035,11 @@ public class JournalEntryService extends TenantAwareService {
 
         log.info("Generating Trial Balance for company ID: {} as of {}", companyId, asOfDate);
 
-        List<TrialBalanceLine> lines = accountRepository.getTrialBalance(companyId, asOfDate);
+        // C6 paso 2: closed months from the monthly summary, the rest live.
+        AccountPeriodBalanceService.Split split = balanceSplit(companyId, asOfDate.plusDays(1));
+        List<TrialBalanceLine> lines = mergeTrialBalance(
+                split.untilIdx() > 0 ? periodSummaries().trialBalance(companyId, split.untilIdx()) : List.of(),
+                accountRepository.getTrialBalance(companyId, split.liveFrom(), asOfDate));
 
         BigDecimal totalDebit = BigDecimal.ZERO;
         BigDecimal totalCredit = BigDecimal.ZERO;
@@ -1102,7 +1124,11 @@ public class JournalEntryService extends TenantAwareService {
         log.info("Generating detailed Trial Balance for company ID: {} from {} to {}", companyId, startDate, endDate);
 
         Map<String, BigDecimal> openingBalances = new HashMap<>();
-        List<Object[]> openings = accountRepository.getOpeningBalances(companyId, startDate);
+        // C6 paso 2: closed months from the monthly summary, the rest live.
+        AccountPeriodBalanceService.Split split = balanceSplit(companyId, startDate);
+        List<Object[]> openings = com.erp.erp_cloud.service.reports.financial.ReportRows.merge(
+                split.untilIdx() > 0 ? periodSummaries().openingBalances(companyId, split.untilIdx()) : List.of(),
+                accountRepository.getOpeningBalances(companyId, split.liveFrom(), startDate), 1, 1);
 
         for (Object[] row : openings) {
             String code = (String) row[0];

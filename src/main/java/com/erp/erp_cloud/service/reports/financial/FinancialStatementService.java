@@ -158,7 +158,11 @@ public class FinancialStatementService extends TenantAwareService {
         log.debug("Calculating account balances for company ID: {} as of {}", companyId, asOfDate);
 
         // ADAPTED: Calls repository using the numeric company ID parameter
-        List<Object[]> balances = journalEntryRepository.getAccountBalancesAsOfDate(companyId, asOfDate);
+        // C6 paso 2: closed months from the monthly summary, the rest live.
+        com.erp.erp_cloud.service.AccountPeriodBalanceService.Split split = balanceSplit(companyId, asOfDate.plusDays(1));
+        List<Object[]> balances = ReportRows.merge(
+                split.untilIdx() > 0 ? periodSummaries().accountBalances(companyId, split.untilIdx()) : List.of(),
+                journalEntryRepository.getAccountBalancesAsOfDate(companyId, split.liveFrom(), asOfDate), 2, 2, 3);
 
         Map<String, BigDecimal> accountBalances = new HashMap<>();
 

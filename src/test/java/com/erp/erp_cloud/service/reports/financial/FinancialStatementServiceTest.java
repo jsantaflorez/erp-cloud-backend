@@ -135,7 +135,7 @@ class FinancialStatementServiceTest {
         // IVA Descontable por Compras del 19%: nature D, debit balance of 957,983 --
         // a contra-liability that should REDUCE the net amount owed, exactly like it
         // does in the Balance de Comprobación Detallado and the legacy SIEWIN report.
-        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), eq(AS_OF_DATE)))
+        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), any(LocalDate.class), eq(AS_OF_DATE)))
                 .thenReturn(List.<Object[]>of(
                         new Object[]{"240805", "C", BigDecimal.ZERO, new BigDecimal("2280000.00")},
                         new Object[]{"240810", "D", new BigDecimal("957983.00"), BigDecimal.ZERO}
@@ -172,7 +172,7 @@ class FinancialStatementServiceTest {
     @Test
     @DisplayName("A section with only normal-nature accounts is unaffected by the fix (simple sum, same as before)")
     void getBalanceSheet_normalLiabilityAccountsOnly_sumsAsBefore() {
-        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), eq(AS_OF_DATE)))
+        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), any(LocalDate.class), eq(AS_OF_DATE)))
                 .thenReturn(List.<Object[]>of(
                         new Object[]{"220505", "C", BigDecimal.ZERO, new BigDecimal("1000000.00")},
                         new Object[]{"220510", "C", BigDecimal.ZERO, new BigDecimal("500000.00")}
@@ -262,7 +262,7 @@ class FinancialStatementServiceTest {
                                 new BigDecimal("10000000.00")} // raw debit-credit: all debit
                 ));
 
-        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), eq(AS_OF_DATE)))
+        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), any(LocalDate.class), eq(AS_OF_DATE)))
                 .thenReturn(List.of());
         when(chartOfAccountsRepository.getAccountsForBalanceSheet(eq(COMPANY_ID), eq(AccountClass.LIABILITY)))
                 .thenReturn(List.of());
@@ -299,7 +299,7 @@ class FinancialStatementServiceTest {
                                 new BigDecimal("8000000.00")}
                 ));
 
-        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), eq(AS_OF_DATE)))
+        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), any(LocalDate.class), eq(AS_OF_DATE)))
                 .thenReturn(List.of());
         when(chartOfAccountsRepository.getAccountsForBalanceSheet(eq(COMPANY_ID), eq(AccountClass.LIABILITY)))
                 .thenReturn(List.of());
@@ -331,7 +331,7 @@ class FinancialStatementServiceTest {
                                 new BigDecimal("-12000000.00")}
                 ));
 
-        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), eq(AS_OF_DATE)))
+        when(journalEntryRepository.getAccountBalancesAsOfDate(eq(COMPANY_ID), any(LocalDate.class), eq(AS_OF_DATE)))
                 .thenReturn(List.of());
         when(chartOfAccountsRepository.getAccountsForBalanceSheet(eq(COMPANY_ID), eq(AccountClass.LIABILITY)))
                 .thenReturn(List.of());

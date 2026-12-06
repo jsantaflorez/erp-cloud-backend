@@ -57,8 +57,14 @@ public class AuxiliaryLedgerService extends TenantAwareService {
         Company company = TenantContext.getCurrentCompany();
 
         // 1. Fetch opening balances for all accounts in range (ADAPTED to Long companyId)
-        Map<String, BigDecimal> openingBalancesMap = chartOfAccountsRepository
-                .getOpeningBalancesForAuxiliary(companyId, startDate, startCode, endCode)
+        // C6 paso 2: closed months from the monthly summary, the rest live.
+        com.erp.erp_cloud.service.AccountPeriodBalanceService.Split split = balanceSplit(companyId, startDate);
+        Map<String, BigDecimal> openingBalancesMap = ReportRows.merge(
+                split.untilIdx() > 0
+                        ? periodSummaries().openingBalancesForAuxiliary(companyId, split.untilIdx(), startCode, endCode)
+                        : List.of(),
+                chartOfAccountsRepository.getOpeningBalancesForAuxiliary(
+                        companyId, split.liveFrom(), startDate, startCode, endCode), 1, 1)
                 .stream()
                 .collect(Collectors.toMap(
                         obj -> (String) obj[0],

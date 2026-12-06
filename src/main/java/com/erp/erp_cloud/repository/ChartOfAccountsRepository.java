@@ -236,6 +236,7 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
         JOIN i.account a
         JOIN i.journalEntry je
         WHERE a.company.id = :companyId
+          AND je.entryDate >= :liveFrom
           AND je.entryDate <= :asOfDate
           AND a.postingAccount = true
         GROUP BY a.code, a.name
@@ -243,6 +244,7 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
     """)
     List<TrialBalanceLine> getTrialBalance(
             @Param("companyId") Long companyId,
+            @Param("liveFrom") LocalDate liveFrom,
             @Param("asOfDate") LocalDate asOfDate
     );
 
@@ -260,6 +262,7 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
         JOIN i.account a
         JOIN i.journalEntry je
         WHERE a.company.id = :companyId
+          AND je.entryDate >= :liveFrom
           AND je.entryDate < :startDate
           AND a.postingAccount = true
           AND a.closesAtYearEnd = false
@@ -267,6 +270,7 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
     """)
     List<Object[]> getOpeningBalances(
             @Param("companyId") Long companyId,
+            @Param("liveFrom") LocalDate liveFrom,
             @Param("startDate") LocalDate startDate
     );
 
@@ -284,6 +288,7 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
         JOIN i.account a
         JOIN i.journalEntry je
         WHERE a.company.id = :companyId
+          AND je.entryDate >= :liveFrom
           AND je.entryDate < :startDate
           AND a.code BETWEEN :startAccount AND :endAccount
           AND a.postingAccount = true
@@ -292,6 +297,7 @@ public interface ChartOfAccountsRepository extends TenantAwareRepository<ChartOf
     """)
     List<Object[]> getOpeningBalancesForAuxiliary(
             @Param("companyId") Long companyId,
+            @Param("liveFrom") LocalDate liveFrom,
             @Param("startDate") LocalDate startDate,
             @Param("startAccount") String startAccount,
             @Param("endAccount") String endAccount
