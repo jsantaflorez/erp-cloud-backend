@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,20 +34,29 @@ class PostingRelayIntegrationTest {
     @Autowired private PostingRequestService requests;
     @Autowired private PostingRelayService relay;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private EntityManager em;
     @Autowired private PlatformTransactionManager txManager;
 
     private final String documentId = "test-" + UUID.randomUUID().toString().substring(0, 20);
+
+    private Long companyId;
+
+    @BeforeEach
+    void createCompany() {
+        companyId = TestCompanyFixture.create(em, txManager);
+    }
 
     @AfterEach
     void cleanUp() {
         TenantContext.clear();
         jdbc.update("DELETE FROM posting_requests WHERE source_document_id = ?", documentId);
+        TestCompanyFixture.delete(jdbc, companyId);
     }
 
     @Test
     @DisplayName("Una solicitud que rompe una regla queda FAILED con el motivo y sin comprobante")
     void failingRequestStaysInTheInbox() {
-        TenantContext.setCurrentTenant(4L);
+        TenantContext.setCurrentTenant(companyId);
         JournalEntryRequest.ItemRequest debit = new JournalEntryRequest.ItemRequest();
         debit.setAccountId(-1L);
         debit.setDebit(new BigDecimal("10.00"));

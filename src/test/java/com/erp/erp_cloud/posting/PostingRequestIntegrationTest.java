@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -29,14 +31,23 @@ class PostingRequestIntegrationTest {
 
     @Autowired private PostingRequestService service;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private EntityManager em;
     @Autowired private PlatformTransactionManager txManager;
 
     private final String documentId = "test-" + UUID.randomUUID().toString().substring(0, 20);
+
+    private Long companyId;
+
+    @BeforeEach
+    void createCompany() {
+        companyId = TestCompanyFixture.create(em, txManager);
+    }
 
     @AfterEach
     void cleanUp() {
         TenantContext.clear();
         jdbc.update("DELETE FROM posting_requests WHERE source_document_id = ?", documentId);
+        TestCompanyFixture.delete(jdbc, companyId);
     }
 
     private static JournalEntryRequest entry() {
@@ -56,7 +67,7 @@ class PostingRequestIntegrationTest {
     @Test
     @DisplayName("enqueue() fuera de una transacción se rechaza (el documento y su solicitud van juntos)")
     void enqueueRequiresTheModuleTransaction() {
-        TenantContext.setCurrentTenant(4L);
+        TenantContext.setCurrentTenant(companyId);
         assertThatThrownBy(() -> service.enqueue(PostingSource.of("TEST", documentId, "TEST_EVENT"), entry()))
                 .isInstanceOf(IllegalTransactionStateException.class);
     }
@@ -64,7 +75,7 @@ class PostingRequestIntegrationTest {
     @Test
     @DisplayName("Dentro de la transacción guarda una sola fila PENDING aunque se encole dos veces")
     void enqueueSavesOnce() {
-        TenantContext.setCurrentTenant(4L);
+        TenantContext.setCurrentTenant(companyId);
         TransactionTemplate tx = new TransactionTemplate(txManager);
         Long first = tx.execute(s -> service.enqueue(PostingSource.of("TEST", documentId, "TEST_EVENT"), entry()).getId());
         Long second = tx.execute(s -> service.enqueue(PostingSource.of("TEST", documentId, "TEST_EVENT"), entry()).getId());
@@ -75,6 +86,6 @@ class PostingRequestIntegrationTest {
                         + "WHERE source_document_id = ?", documentId);
         assertThat(((Number) row.get("n")).intValue()).isEqualTo(1);
         assertThat(row.get("status")).isEqualTo("PENDING");
-        assertThat(((Number) row.get("company")).longValue()).isEqualTo(4L);
+        assertThat(((Number) row.get("company")).longValue()).isEqualTo(companyId);
     }
 }
