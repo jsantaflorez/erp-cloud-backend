@@ -171,7 +171,7 @@ public class TaxDetailReportService extends TenantAwareService {
                 .accountName(item.getAccount().getName())
                 .taxCategory(item.getTax().getCategory().name())
                 .taxType(item.getTax().getType())
-                .taxRate(item.getTax().getRate())
+                .taxRate(item.getTaxRate() != null ? item.getTaxRate() : item.getTax().getRate()) // C5: applied rate
                 .taxBase(item.getTaxBase())
                 .taxValue(taxValue)
                 .build();

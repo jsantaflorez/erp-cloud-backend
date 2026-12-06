@@ -65,6 +65,31 @@ public class TaxController {
         return ResponseEntity.ok(new ApiResponse<>("Tax updated successfully", true, data));
     }
 
+    /** C5: history of rates of a tax, newest first. */
+    @GetMapping("/{id}/rates")
+    @Operation(summary = "Rate history of a tax", description = "Every rate version with its validity, newest first.")
+    public ResponseEntity<ApiResponse<List<com.erp.erp_cloud.dto.TaxRateDTO>>> rates(@PathVariable Long id) {
+        return ResponseEntity.ok(new ApiResponse<>("Tax rates", true, taxService.rateHistory(id)));
+    }
+
+    /** C5: "Nueva tarifa desde" -- the current rate is closed the day before. */
+    @PreAuthorize(Perm.MASTER_DATA_EDIT)
+    @PostMapping("/{id}/rates")
+    @Operation(summary = "New rate from a date", description = "Adds a rate version starting on validFrom.")
+    public ResponseEntity<ApiResponse<TaxResponseDTO>> addRate(@PathVariable Long id,
+                                                               @Valid @RequestBody com.erp.erp_cloud.dto.TaxRateRequest request) {
+        return ResponseEntity.ok(new ApiResponse<>("Tax rate added", true, taxService.addRate(id, request)));
+    }
+
+    /** C5: catalog of DIAN tax codes for the form. */
+    @GetMapping("/dian-codes")
+    @Operation(summary = "DIAN tax codes", description = "Codes of the DIAN electronic-invoice annex.")
+    public ResponseEntity<ApiResponse<List<java.util.Map<String, String>>>> dianCodes() {
+        List<java.util.Map<String, String>> data = java.util.Arrays.stream(com.erp.erp_cloud.enums.DianTaxCode.values())
+                .map(c -> java.util.Map.of("code", c.code(), "label", c.label())).toList();
+        return ResponseEntity.ok(new ApiResponse<>("DIAN tax codes", true, data));
+    }
+
     @PreAuthorize(Perm.MASTER_DATA_EDIT)
     @PatchMapping("/{id}/deactivate")
     @Operation(summary = "Deactivate tax", description = "Sets the tax status to inactive.")

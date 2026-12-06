@@ -178,7 +178,8 @@ public class WithholdingCertificateService extends TenantAwareService {
             totalWithheld = totalWithheld.add(value);
 
             String concept = conceptOf(item.getTax());
-            BigDecimal rate = item.getTax().getRate();
+            // C5: the rate applied on the line (a rate change never alters past certificates).
+            BigDecimal rate = item.getTaxRate() != null ? item.getTaxRate() : item.getTax().getRate();
 
             lines.add(WithholdingCertificateLine.builder()
                     .entryDate(item.getJournalEntry().getEntryDate().toString())

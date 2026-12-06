@@ -17,6 +17,10 @@ public class TaxResponseDTO {
     private BigDecimal minimumBase;
     private String sign;
     private boolean active;
+    // C5: DIAN tax code and since when the current rate applies.
+    private String dianTaxCode;
+    private String dianTaxName;
+    private java.time.LocalDate rateValidFrom;
 
 
     // Account info (avoid sending the entire ChartOfAccount entity)

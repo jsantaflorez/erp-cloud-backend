@@ -40,5 +40,13 @@ public class TaxRequest {
     private Long accountId;
 
     private Boolean active;
+
+    /**
+     * C5: DIAN tax code (DianTaxCode). Optional in the request: when empty it
+     * is suggested from the type, and the tax is rejected if it still has none.
+     * On update the rate is NOT changed from here: use "Nueva tarifa desde".
+     */
+    @Size(max = 4)
+    private String dianTaxCode;
 }
 

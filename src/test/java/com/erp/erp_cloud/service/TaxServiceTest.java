@@ -46,6 +46,7 @@ class TaxServiceTest {
     @Mock private TaxRepository taxRepository;
     @Mock private ChartOfAccountsRepository accountRepository;
     @Mock private CompanyRepository companyRepository;
+    @Mock private com.erp.erp_cloud.repository.TaxRateRepository taxRateRepository;
 
     private TaxService service;
     private Company testCompany;
@@ -56,8 +57,7 @@ class TaxServiceTest {
         MockitoAnnotations.openMocks(this);
         TenantContext.setCurrentTenant(COMPANY_ID);
 
-        service = new TaxService(taxRepository, accountRepository, companyRepository,
-                org.mockito.Mockito.mock(com.erp.erp_cloud.repository.TaxRateRepository.class));
+        service = new TaxService(taxRepository, accountRepository, companyRepository, taxRateRepository);
 
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);
@@ -259,4 +259,97 @@ class TaxServiceTest {
 
         assertThat(result.getFullTaxDescription()).isEqualTo("IVA 19% (Account 240801)");
     }
+
+    // ============================================================
+    // C5: rate versions ("Nueva tarifa desde") and DIAN code
+    // ============================================================
+
+    private Tax existingTax(String rate) {
+        Tax existing = new Tax();
+        existing.setId(5L);
+        existing.setCode("IVA19");
+        existing.setName("IVA");
+        existing.setType("IVA_GENERADO");
+        existing.setCategory(TaxCategory.IVA);
+        existing.setRate(new BigDecimal(rate));
+        existing.setCompany(testCompany);
+        existing.setAccount(postingAccount);
+        when(taxRepository.findById(5L)).thenReturn(Optional.of(existing));
+        return existing;
+    }
+
+    private static com.erp.erp_cloud.entity.TaxRate version(String rate, java.time.LocalDate from) {
+        com.erp.erp_cloud.entity.TaxRate r = new com.erp.erp_cloud.entity.TaxRate();
+        r.setRate(new BigDecimal(rate));
+        r.setValidFrom(from);
+        return r;
+    }
+
+    @Test
+    @DisplayName("C5: nueva tarifa desde una fecha cierra la anterior el día antes y pasa a ser la del impuesto")
+    void addRate_closesCurrentVersionTheDayBefore() {
+        Tax tax = existingTax("19");
+        com.erp.erp_cloud.entity.TaxRate current = version("19", java.time.LocalDate.of(1900, 1, 1));
+        when(taxRateRepository.findByCompanyIdAndTaxIdOrderByValidFromDesc(COMPANY_ID, 5L))
+                .thenReturn(new java.util.ArrayList<>(java.util.List.of(current)));
+
+        service.addRate(5L, new com.erp.erp_cloud.dto.TaxRateRequest(new BigDecimal("16"), java.time.LocalDate.of(2027, 1, 1)));
+
+        assertThat(current.getValidTo()).isEqualTo(java.time.LocalDate.of(2026, 12, 31));
+        assertThat(tax.getRate()).isEqualByComparingTo("16");
+        org.mockito.ArgumentCaptor<com.erp.erp_cloud.entity.TaxRate> saved =
+                org.mockito.ArgumentCaptor.forClass(com.erp.erp_cloud.entity.TaxRate.class);
+        org.mockito.Mockito.verify(taxRateRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertThat(saved.getAllValues().get(1).getValidFrom()).isEqualTo(java.time.LocalDate.of(2027, 1, 1));
+        assertThat(saved.getAllValues().get(1).getRate()).isEqualByComparingTo("16");
+    }
+
+    @Test
+    @DisplayName("C5: la nueva tarifa debe empezar después de la vigente")
+    void addRate_mustStartAfterCurrent() {
+        existingTax("19");
+        when(taxRateRepository.findByCompanyIdAndTaxIdOrderByValidFromDesc(COMPANY_ID, 5L))
+                .thenReturn(java.util.List.of(version("19", java.time.LocalDate.of(2027, 1, 1))));
+
+        assertThatThrownBy(() -> service.addRate(5L,
+                new com.erp.erp_cloud.dto.TaxRateRequest(new BigDecimal("16"), java.time.LocalDate.of(2027, 1, 1))))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("TAX_RATE_START_NOT_AFTER_CURRENT"));
+    }
+
+    @Test
+    @DisplayName("C5: editar no cambia la tarifa (se usa Nueva tarifa desde)")
+    void update_rejectsRateChange() {
+        existingTax("19");
+        TaxRequest req = baseRequest("IVA19");
+        req.setRate(new BigDecimal("16"));
+        assertThatThrownBy(() -> service.update(5L, req))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("TAX_RATE_CHANGE_NEEDS_NEW_RATE"));
+    }
+
+    @Test
+    @DisplayName("C5: el código DIAN se deduce del tipo; si no se puede, se exige; uno inválido se rechaza")
+    void dianCode_suggestedRequiredAndValidated() {
+        TaxRequest reteica = baseRequest("RICA");
+        reteica.setType("RETEICA");
+        reteica.setCategory(TaxCategory.RETENCION);
+        assertThat(service.create(reteica).getDianTaxCode()).isEqualTo("07");
+
+        TaxRequest other = baseRequest("OTRO1");
+        other.setType("ESTAMPILLA");
+        other.setCategory(TaxCategory.OTRO);
+        assertThatThrownBy(() -> service.create(other))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("DIAN_TAX_CODE_REQUIRED"));
+
+        other.setDianTaxCode("99");
+        assertThatThrownBy(() -> service.create(other))
+                .isInstanceOfSatisfying(InvalidOperationException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("INVALID_DIAN_TAX_CODE"));
+
+        other.setDianTaxCode("ZZ");
+        assertThat(service.create(other).getDianTaxCode()).isEqualTo("ZZ");
+    }
+
 }
