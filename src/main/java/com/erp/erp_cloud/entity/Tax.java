@@ -57,8 +57,15 @@ public class Tax extends BaseEntity implements Serializable {
     @Column(nullable = false, length = 20)
     private TaxCategory category;
 
+    // C5 (2026-12-05): rate of the LATEST version in tax_rates. The rate used
+    // for an entry is the one valid on its date (TaxRepository.findRatesOnOrBefore)
+    // and is stored on the line (JournalEntryItem.taxRate).
     @Column(nullable = false, precision = 10, scale = 4)
     private BigDecimal rate;
+
+    /** C5 (V21): DIAN tax code (01 IVA, 04 INC, 05 ReteIVA, 06 ReteRenta, 07 ReteICA...). */
+    @Column(name = "dian_tax_code", length = 4)
+    private String dianTaxCode;
 
     @Column(name = "requires_base", nullable = false)
     private boolean requiresBase = true;

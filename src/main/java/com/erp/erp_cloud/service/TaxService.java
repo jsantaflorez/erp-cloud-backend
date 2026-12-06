@@ -33,6 +33,10 @@ public class TaxService extends TenantAwareService {
     private final TaxRepository taxRepository;
     private final ChartOfAccountsRepository accountRepository;
     private final CompanyRepository companyRepository;
+    private final com.erp.erp_cloud.repository.TaxRateRepository taxRateRepository;
+
+    /** C5: the first rate of a tax is valid "since always", like the rates V21 migrated. */
+    static final java.time.LocalDate SINCE_ALWAYS = java.time.LocalDate.of(1900, 1, 1);
 
     // =====================================================
     // CREATE
@@ -58,6 +62,14 @@ public class TaxService extends TenantAwareService {
         mapRequestToEntity(request, tax, companyId);
 
         Tax saved = taxRepository.save(tax);
+        // C5: its first rate version (tax_rates).
+        com.erp.erp_cloud.entity.TaxRate first = new com.erp.erp_cloud.entity.TaxRate();
+        first.setCompanyId(companyId);
+        first.setTaxId(saved.getId());
+        first.setRate(saved.getRate());
+        first.setValidFrom(SINCE_ALWAYS);
+        first.setCreatedAt(java.time.LocalDateTime.now());
+        taxRateRepository.save(first);
         audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.TAX, saved.getId(), saved.getCode() + " " + saved.getName())
                 .withAfter(mapToResponseDTO(saved)));
         log.info("Tax created successfully with id: {} and code: {}", saved.getId(), saved.getCode());

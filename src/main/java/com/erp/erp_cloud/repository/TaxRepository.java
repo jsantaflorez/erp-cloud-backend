@@ -37,6 +37,17 @@ public interface TaxRepository extends JpaRepository<Tax, Long> {
     Optional<Tax> findByCompanyIdAndAccount(Long companyId, ChartOfAccounts account);
 
     /**
+     * C5: rates of a tax that started on or before a date, newest first --
+     * the first one is the rate valid on that date. Empty = no version yet
+     * (then Tax.rate applies).
+     */
+    @Query("SELECT r.rate FROM TaxRate r WHERE r.companyId = :companyId AND r.taxId = :taxId "
+            + "AND r.validFrom <= :date ORDER BY r.validFrom DESC")
+    List<java.math.BigDecimal> findRatesOnOrBefore(@Param("companyId") Long companyId, @Param("taxId") Long taxId,
+                                                   @Param("date") java.time.LocalDate date,
+                                                   org.springframework.data.domain.Pageable pageable);
+
+    /**
      * Used for creating/updating to prevent duplicate codes in the same company ID.
      */
     boolean existsByCompanyIdAndCode(Long companyId, String code);

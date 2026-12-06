@@ -323,7 +323,7 @@ public class JournalEntryService extends TenantAwareService {
             // recalculate debit/credit from the submitted base. Must run
             // before validateItemAmounts() below, since it may overwrite
             // item.debit/item.credit with the server-computed amounts.
-            handleTax(item, itemDto, account, companyId);
+            handleTax(item, itemDto, account, companyId, request.getEntryDate());
 
             // Validate amounts (on the item's final values: either the
             // client-submitted debit/credit, or -- for a tax-linked line --
@@ -469,6 +469,7 @@ public class JournalEntryService extends TenantAwareService {
             line.setCostCenter(source.getCostCenter());
             line.setTax(source.getTax());
             line.setTaxBase(source.getTaxBase());
+            line.setTaxRate(source.getTaxRate());
             // C4: the reverse keeps the line's currency, amount and rate.
             line.setCurrency(source.getCurrency());
             line.setAmountFx(source.getAmountFx());
@@ -859,7 +860,8 @@ public class JournalEntryService extends TenantAwareService {
      * If the account is not tax-linked, this is a no-op and the item's
      * debit/credit stay exactly as the client submitted them.
      */
-    private void handleTax(JournalEntryItem item, JournalEntryRequest.ItemRequest dto, ChartOfAccounts account, Long companyId) {
+    private void handleTax(JournalEntryItem item, JournalEntryRequest.ItemRequest dto, ChartOfAccounts account, Long companyId,
+                           LocalDate entryDate) {
         Tax tax = taxRepository.findByCompanyIdAndAccount(companyId, account).orElse(null);
         if (tax == null) {
             return;
@@ -905,7 +907,10 @@ public class JournalEntryService extends TenantAwareService {
             );
         }
 
-        BigDecimal calculated = absBase.multiply(tax.getRate())
+        // C5 (2026-12-05): the rate valid on the entry date (tax_rates), not
+        // just the latest one; it is stored on the line below.
+        BigDecimal rate = rateOn(tax, companyId, entryDate);
+        BigDecimal calculated = absBase.multiply(rate)
                 .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
 
         if ("D".equalsIgnoreCase(tax.getSign())) {
@@ -918,6 +923,17 @@ public class JournalEntryService extends TenantAwareService {
 
         item.setTax(tax);
         item.setTaxBase(base);
+        item.setTaxRate(rate);
+    }
+
+    /** C5: rate of the tax valid on a date; Tax.rate when it has no version for it. */
+    private BigDecimal rateOn(Tax tax, Long companyId, LocalDate date) {
+        if (date == null || tax.getId() == null) {
+            return tax.getRate();
+        }
+        List<BigDecimal> rates = taxRepository.findRatesOnOrBefore(companyId, tax.getId(), date,
+                org.springframework.data.domain.PageRequest.of(0, 1));
+        return rates == null || rates.isEmpty() || rates.get(0) == null ? tax.getRate() : rates.get(0);
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -1323,7 +1339,8 @@ public class JournalEntryService extends TenantAwareService {
                         // an enum -- see TaxCategory's javadoc for why.
                         i.setTaxType(item.getTax().getType());
                         i.setTaxCategory(item.getTax().getCategory().name());
-                        i.setTaxRate(item.getTax().getRate());
+                        // C5: the rate applied on this line (old lines: the tax's rate).
+                        i.setTaxRate(item.getTaxRate() != null ? item.getTaxRate() : item.getTax().getRate());
                         i.setTaxBase(item.getTaxBase());
                     }
                     return i;

@@ -56,7 +56,8 @@ class TaxServiceTest {
         MockitoAnnotations.openMocks(this);
         TenantContext.setCurrentTenant(COMPANY_ID);
 
-        service = new TaxService(taxRepository, accountRepository, companyRepository);
+        service = new TaxService(taxRepository, accountRepository, companyRepository,
+                org.mockito.Mockito.mock(com.erp.erp_cloud.repository.TaxRateRepository.class));
 
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);

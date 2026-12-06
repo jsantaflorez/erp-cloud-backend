@@ -642,6 +642,27 @@ class JournalEntryServiceTest {
     }
 
     @Test
+    @DisplayName("C5: uses the rate valid on the entry date (tax_rates), not the latest one, and stores it on the line")
+    void create_taxLinkedAccount_usesRateValidOnEntryDate() {
+        Tax tax = taxFixture(creditAccount, "19", "C", true, null);
+        when(taxRepository.findByCompanyIdAndAccount(COMPANY_ID, creditAccount)).thenReturn(Optional.of(tax));
+        when(taxRepository.findRatesOnOrBefore(org.mockito.ArgumentMatchers.eq(COMPANY_ID),
+                org.mockito.ArgumentMatchers.eq(900L), org.mockito.ArgumentMatchers.any(LocalDate.class),
+                org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of(new BigDecimal("16")));
+
+        JournalEntryRequest request = balancedRequest(LocalDate.now());
+        request.getItems().get(1).setTaxBase(new BigDecimal("1000000"));
+        request.getItems().get(0).setDebit(new BigDecimal("160000"));
+        request.getItems().get(0).setCredit(BigDecimal.ZERO);
+
+        JournalEntryResponseDTO result = service.create(request);
+
+        JournalEntryResponseDTO.ItemResponse taxItem = result.getItems().get(1);
+        assertThat(taxItem.getCredit()).isEqualByComparingTo("160000.00");
+        assertThat(taxItem.getTaxRate()).isEqualByComparingTo("16");
+    }
+
+    @Test
     @DisplayName("create() rejects a tax-linked line with no base when the Tax requires one")
     void create_taxLinkedAccount_missingBase_throws() {
         Tax tax = taxFixture(creditAccount, "19", "C", true, null);

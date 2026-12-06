@@ -75,6 +75,11 @@ public class JournalEntryItem extends BaseEntity implements Serializable {
     @Column(name = "tax_base", precision = 18, scale = 2)
     private BigDecimal taxBase;
 
+    // C5 (2026-12-05, V21): the rate APPLIED to this line (the tax's rate on
+    // the entry date). A later rate change never alters what was posted.
+    @Column(name = "tax_rate", precision = 10, scale = 4)
+    private BigDecimal taxRate;
+
     // C4 (2026-12-05, V20): currency the line was originated in. debit/credit
     // are ALWAYS in the company's functional currency; for a foreign-currency
     // line, amountFx is the amount in that currency and fxRate the functional
