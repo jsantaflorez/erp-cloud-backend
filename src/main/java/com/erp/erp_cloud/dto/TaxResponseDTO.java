@@ -21,6 +21,9 @@ public class TaxResponseDTO {
     private String dianTaxCode;
     private String dianTaxName;
     private java.time.LocalDate rateValidFrom;
+    // C5: every rate version, so a screen can preview the rate valid on the
+    // entry date (Documentos Contables) instead of the latest one.
+    private java.util.List<TaxRateDTO> rates;
 
 
     // Account info (avoid sending the entire ChartOfAccount entity)

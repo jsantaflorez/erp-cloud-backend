@@ -309,9 +309,11 @@ public class JournalEntryService extends TenantAwareService {
             item.setDebit(scaleAmount(itemDto.getDebit()));
             item.setCredit(scaleAmount(itemDto.getCredit()));
             item.setDescription(itemDto.getDescription());
-            // C4: currency of origin (null = functional; LedgerPostingService checks it).
+            // C4: currency of origin; empty = the company's functional currency.
+            // Never null: on an edit the new lines can be flushed (NOT NULL column)
+            // before LedgerPostingService checks them.
             item.setCurrency(itemDto.getCurrency() == null || itemDto.getCurrency().isBlank()
-                    ? null : itemDto.getCurrency().trim().toUpperCase());
+                    ? functionalCurrency(entry) : itemDto.getCurrency().trim().toUpperCase());
             item.setAmountFx(itemDto.getAmountFx());
             item.setFxRate(itemDto.getFxRate());
 
@@ -924,6 +926,12 @@ public class JournalEntryService extends TenantAwareService {
         item.setTax(tax);
         item.setTaxBase(base);
         item.setTaxRate(rate);
+    }
+
+    /** C4: functional currency of the entry's company (COP when not set). */
+    private static String functionalCurrency(JournalEntry entry) {
+        String c = entry.getCompany() == null ? null : entry.getCompany().getFunctionalCurrency();
+        return c == null || c.isBlank() ? "COP" : c;
     }
 
     /** C5: rate of the tax valid on a date; Tax.rate when it has no version for it. */

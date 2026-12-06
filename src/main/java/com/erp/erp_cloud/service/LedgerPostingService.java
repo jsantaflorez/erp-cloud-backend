@@ -103,9 +103,10 @@ public class LedgerPostingService {
             throw new InvalidOperationException(
                     "Journal entry must contain at least one item.", "LEDGER_ENTRY_WITHOUT_LINES");
         }
+        // C4: first, before any query can flush the edited lines.
+        requireCurrencyConsistency(entry.getItems(), functionalCurrencyOf(entry));
         requireBalanced(entry.getItems());
         requirePostingAccountsOfCompany(entry.getItems(), companyId);
-        requireCurrencyConsistency(entry.getItems(), functionalCurrencyOf(entry));
         periodService.validateDateIsOpen(entry.getEntryDate(), companyId);
 
         JournalEntry saved = repository.saveAndFlush(entry);

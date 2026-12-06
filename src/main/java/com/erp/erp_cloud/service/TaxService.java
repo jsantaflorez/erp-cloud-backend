@@ -310,9 +310,14 @@ public class TaxService extends TenantAwareService {
         dto.setDianTaxName(com.erp.erp_cloud.enums.DianTaxCode.ofCode(entity.getDianTaxCode())
                 .map(com.erp.erp_cloud.enums.DianTaxCode::label).orElse(null));
         if (entity.getId() != null && entity.getCompany() != null) {
-            dto.setRateValidFrom(taxRateRepository
-                    .findByCompanyIdAndTaxIdOrderByValidFromDesc(entity.getCompany().getId(), entity.getId())
-                    .stream().findFirst().map(com.erp.erp_cloud.entity.TaxRate::getValidFrom).orElse(null));
+            List<com.erp.erp_cloud.entity.TaxRate> versions = taxRateRepository
+                    .findByCompanyIdAndTaxIdOrderByValidFromDesc(entity.getCompany().getId(), entity.getId());
+            dto.setRateValidFrom(versions.stream().findFirst()
+                    .map(com.erp.erp_cloud.entity.TaxRate::getValidFrom).orElse(null));
+            dto.setRates(versions.stream()
+                    .map(r -> new com.erp.erp_cloud.dto.TaxRateDTO(r.getId(), r.getRate(), r.getValidFrom(),
+                            r.getValidTo(), r.getCreatedAt(), r.getCreatedBy()))
+                    .toList());
         }
 
         // Account info
