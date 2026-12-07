@@ -59,4 +59,10 @@ public class ThirdPartyRequest {
     private Long cityId;
 
     private Long defaultCostCenterId;
+
+    // C7: null = leave as they are (bulk/old clients); empty list = remove all.
+    private java.util.List<com.erp.erp_cloud.enums.ThirdPartyRole> roles;
+    private java.util.List<Long> fiscalResponsibilityIds;
+    /** Only BILLING / SHIPPING; MAIN always comes from address + cityId. */
+    private java.util.List<ThirdPartyAddressDTO> addresses;
 }

@@ -111,6 +111,14 @@ public class SiewinThirdPartyImportService extends TenantAwareService {
     // Bitácora general (2026-12-04)
     private final AuditLogService audit;
 
+    // C7: setter-injected (unit tests build this service without it).
+    private ThirdPartyChildrenService children;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setChildren(ThirdPartyChildrenService children) {
+        this.children = children;
+    }
+
     // 0=CC, 1=NIT, 2=C.EXTR, 3=T.I. -- the only 4 codes this client's
     // export header defines. Any other value is Fail-Fast
     // (unmappedDocumentTypes), never guessed.
@@ -249,7 +257,10 @@ public class SiewinThirdPartyImportService extends TenantAwareService {
                 phonePlaceholderWarnings.add(d.documentNumber() + " - \"" + rawPhone.trim() + "\"");
             }
 
-            thirdPartyRepository.save(entity);
+            ThirdParty savedTp = thirdPartyRepository.save(entity);
+            if (children != null) {
+                children.syncMainAddress(companyId, savedTp); // C7: MAIN address
+            }
             created++;
         }
 

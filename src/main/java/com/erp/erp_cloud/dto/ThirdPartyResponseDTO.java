@@ -50,4 +50,10 @@ public class ThirdPartyResponseDTO {
 
     private Long defaultCostCenterId;
     private String defaultCostCenterName;
+
+    // C7: roles come in the list too; responsibilities and addresses only
+    // on the single-record responses (get, create, update).
+    private java.util.List<com.erp.erp_cloud.enums.ThirdPartyRole> roles;
+    private java.util.List<FiscalResponsibilityDTO> fiscalResponsibilities;
+    private java.util.List<ThirdPartyAddressDTO> addresses;
 }

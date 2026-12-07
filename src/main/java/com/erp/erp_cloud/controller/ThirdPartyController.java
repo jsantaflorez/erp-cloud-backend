@@ -36,6 +36,15 @@ public class ThirdPartyController {
 
     private final ThirdPartyService thirdPartyService;
     private final SiewinThirdPartyImportService siewinThirdPartyImportService;
+    private final com.erp.erp_cloud.service.ThirdPartyChildrenService thirdPartyChildrenService;
+
+    /** C7: RUT responsibility catalog for the country of the given city (Colombia when none). */
+    @GetMapping("/fiscal-responsibilities")
+    @Operation(summary = "Fiscal responsibility catalog", description = "Closed catalog per country (RUT casilla 53 in Colombia).")
+    public ResponseEntity<ApiResponse<java.util.List<com.erp.erp_cloud.dto.FiscalResponsibilityDTO>>> fiscalResponsibilities(
+            @RequestParam(required = false) Long cityId) {
+        return ResponseEntity.ok(new ApiResponse<>("Data retrieved", true, thirdPartyChildrenService.catalogFor(cityId)));
+    }
 
 
     @PreAuthorize(Perm.MASTER_DATA_EDIT)

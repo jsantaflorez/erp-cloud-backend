@@ -46,6 +46,24 @@ public class ThirdPartyService extends TenantAwareService {
     private final JournalEntryRepository journalEntryRepository;
     private final CompanyRepository companyRepository;
 
+    // C7: setter-injected so the existing constructor (and unit tests) stay
+    // as they are; null in plain unit tests = no child tables.
+    private ThirdPartyChildrenService children;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setChildren(ThirdPartyChildrenService children) {
+        this.children = children;
+    }
+
+    /** C7: response with roles, responsibilities and addresses. */
+    private ThirdPartyResponseDTO fullResponse(ThirdParty entity) {
+        ThirdPartyResponseDTO dto = mapToResponseDTO(entity);
+        if (children != null && dto != null) {
+            children.fill(entity.getCompany().getId(), dto);
+        }
+        return dto;
+    }
+
     // =====================================================
     // CREATE
     // =====================================================
@@ -67,12 +85,16 @@ public class ThirdPartyService extends TenantAwareService {
         mapRequestToEntity(request, thirdParty, companyId);
 
         ThirdParty saved = thirdPartyRepository.save(thirdParty);
+        if (children != null) {
+            children.save(companyId, saved, request);
+        }
+        ThirdPartyResponseDTO response = fullResponse(saved);
         audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.THIRD_PARTY, saved.getId(),
-                saved.getDocumentNumber() + " " + saved.getLegalDisplayName()).withAfter(mapToResponseDTO(saved)));
+                saved.getDocumentNumber() + " " + saved.getLegalDisplayName()).withAfter(response));
         log.info("Third party created successfully with id: {} and document: {}",
                 saved.getId(), saved.getDocumentNumber());
 
-        return mapToResponseDTO(saved);
+        return response;
     }
 
     // =====================================================
@@ -103,7 +125,11 @@ public class ThirdPartyService extends TenantAwareService {
                 ? thirdPartyRepository.findByFilters(companyId, searchTerm, personType, documentType, taxRegime, pageable)
                 : thirdPartyRepository.findByCompanyId(companyId, pageable);
 
-        return entities.map(this::mapToResponseDTO);
+        Page<ThirdPartyResponseDTO> page = entities.map(this::mapToResponseDTO);
+        if (children != null) {
+            children.fillRoles(companyId, page.getContent());
+        }
+        return page;
     }
 
     /**
@@ -128,7 +154,7 @@ public class ThirdPartyService extends TenantAwareService {
 
     @Transactional(readOnly = true)
     public ThirdPartyResponseDTO findById(Long id) {
-        return mapToResponseDTO(findEntityById(id));
+        return fullResponse(findEntityById(id));
     }
 
     /**
@@ -198,6 +224,11 @@ public class ThirdPartyService extends TenantAwareService {
 
         // Save all at once
         List<ThirdParty> saved = thirdPartyRepository.saveAll(entities);
+        if (children != null) {
+            for (int i = 0; i < saved.size(); i++) {
+                children.save(companyId, saved.get(i), requests.get(i));
+            }
+        }
         log.info("Successfully created {} third parties in bulk", saved.size());
         audit(AuditEvent.of(AuditAction.IMPORT, AuditEntity.THIRD_PARTY, null, "Carga masiva")
                 .withSummary("Terceros creados en lote: " + saved.size()));
@@ -232,7 +263,7 @@ public class ThirdPartyService extends TenantAwareService {
         log.debug("Updating third party id: {} under tenant ID: {}", id, companyId);
 
         ThirdParty existing = findEntityById(id);
-        ThirdPartyResponseDTO beforeEdit = mapToResponseDTO(existing);
+        ThirdPartyResponseDTO beforeEdit = fullResponse(existing);
 
         // --- IDENTIFICATION SHIELD WITH AUDIT LOG ---
         if (!existing.getDocumentNumber().equals(request.getDocumentNumber())) {
@@ -255,12 +286,16 @@ public class ThirdPartyService extends TenantAwareService {
         mapRequestToEntity(request, existing, companyId);
 
         ThirdParty updated = thirdPartyRepository.save(existing);
+        if (children != null) {
+            children.save(companyId, updated, request);
+        }
+        ThirdPartyResponseDTO afterEdit = fullResponse(updated);
         audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.THIRD_PARTY, updated.getId(),
                 updated.getDocumentNumber() + " " + updated.getLegalDisplayName())
-                .withBefore(beforeEdit).withAfter(mapToResponseDTO(updated)));
+                .withBefore(beforeEdit).withAfter(afterEdit));
         log.info("Third party {} updated successfully", id);
 
-        return mapToResponseDTO(updated);
+        return afterEdit;
     }
 
     /**
