@@ -40,6 +40,7 @@ public final class Perm {
     public static final String C_COMPANY_SETTINGS = "COMPANY_SETTINGS";
     public static final String C_USER_ADMIN = "USER_ADMIN";
     public static final String C_AUDIT_VIEW = "AUDIT_VIEW"; // V18 (bitácora)
+    public static final String C_THIRD_PARTY_CREATE = "THIRD_PARTY_CREATE"; // V24 (crear terceros sin editarlos)
 
     /** Every permission code the application checks (the V10 catalog). */
     public static final List<String> ALL_CODES = List.of(
@@ -47,7 +48,8 @@ public final class Perm {
             C_PERIOD_CLOSE, C_PERIOD_REOPEN,
             C_ACCOUNT_PLAN_READ, C_ACCOUNT_PLAN_CREATE, C_ACCOUNT_PLAN_UPDATE,
             C_MASTER_DATA_READ, C_MASTER_DATA_EDIT, C_DOCUMENT_TYPE_RESET,
-            C_IMPORT_RUN, C_COA_RESET, C_REPORT_VIEW, C_COMPANY_SETTINGS, C_USER_ADMIN, C_AUDIT_VIEW);
+            C_IMPORT_RUN, C_COA_RESET, C_REPORT_VIEW, C_COMPANY_SETTINGS, C_USER_ADMIN, C_AUDIT_VIEW,
+            C_THIRD_PARTY_CREATE);
 
     // Expresiones para @PreAuthorize (constantes de compilación).
     public static final String JOURNAL_ENTRY_READ = "hasAuthority('PERM_JOURNAL_ENTRY_READ')";
@@ -68,6 +70,7 @@ public final class Perm {
     public static final String COMPANY_SETTINGS = "hasAuthority('PERM_COMPANY_SETTINGS')";
     public static final String USER_ADMIN = "hasAuthority('PERM_USER_ADMIN')";
     public static final String AUDIT_VIEW = "hasAuthority('PERM_AUDIT_VIEW')";
+    public static final String THIRD_PARTY_CREATE = "hasAuthority('PERM_THIRD_PARTY_CREATE')";
 
     /**
      * Only for what every user with a role in the company needs regardless of

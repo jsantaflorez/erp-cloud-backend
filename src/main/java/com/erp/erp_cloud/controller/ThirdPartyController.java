@@ -47,7 +47,9 @@ public class ThirdPartyController {
     }
 
 
-    @PreAuthorize(Perm.MASTER_DATA_EDIT)
+    // V24: creating a third party has its own permission (Digitador creates
+    // them from the journal entry without editing existing ones).
+    @PreAuthorize(Perm.THIRD_PARTY_CREATE)
     @PostMapping
     @Operation(summary = "Create a new third party", description = "Registers a new entity (Customer, Vendor, or Employee) in the current tenant's database.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Third Party created successfully")

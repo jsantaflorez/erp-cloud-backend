@@ -156,7 +156,8 @@ class EndpointPermissionCoverageTest {
                 sql.indexOf("r.code = 'ACCOUNTANT' AND p.code IN"));
         // Permissions added after V10, each in its own migration that creates
         // the permission and grants it to SYS_ADMIN/COMPANY_ADMIN.
-        for (String later : List.of("db/migration/V18__audit_view_permission.sql")) {
+        for (String later : List.of("db/migration/V18__audit_view_permission.sql",
+                "db/migration/V24__standard_profiles_digitador.sql")) {
             try (var in = getClass().getClassLoader().getResourceAsStream(later)) {
                 assertThat(in).as(later + " en el classpath").isNotNull();
                 String laterSql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
