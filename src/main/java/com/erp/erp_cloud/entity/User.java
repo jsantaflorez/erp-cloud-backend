@@ -42,6 +42,12 @@ public class User extends BaseEntity {
     private boolean active = true;
     private boolean emailVerified = false;
 
+    // V26 (alta de empresas): global platform administrator (owner / support),
+    // outside the per-company profiles. Only they can create companies.
+    @org.hibernate.envers.NotAudited
+    @Column(name = "platform_admin", nullable = false)
+    private boolean platformAdmin = false;
+
     // Security Control fields
     private LocalDateTime lastLoginAt;
     private LocalDateTime passwordChangedAt;

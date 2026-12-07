@@ -81,7 +81,8 @@ class EndpointPermissionCoverageTest {
         Set<String> out = new HashSet<>();
         for (Field f : Perm.class.getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers()) && f.getType() == String.class && !f.getName().startsWith("C_")
-                    && !f.getName().equals("ANY_COMPANY_USER")) {
+                    && !f.getName().equals("ANY_COMPANY_USER")
+                    && !f.getName().equals("PLATFORM_ADMIN")) { // V26: not a catalog permission
                 out.add((String) f.get(null));
             }
         }
@@ -99,6 +100,7 @@ class EndpointPermissionCoverageTest {
     void everyEndpointDeclaresAPermission() throws Exception {
         Set<String> allowed = permExpressions();
         allowed.add(Perm.ANY_COMPANY_USER);
+        allowed.add(Perm.PLATFORM_ADMIN);
         List<String> missing = apiEndpoints().stream()
                 .filter(e -> e.preAuthorize() == null || !allowed.contains(e.preAuthorize()))
                 .map(e -> e.id() + " " + e.path() + " -> " + e.preAuthorize())

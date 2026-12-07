@@ -41,6 +41,12 @@ public final class Perm {
     public static final String C_USER_ADMIN = "USER_ADMIN";
     public static final String C_AUDIT_VIEW = "AUDIT_VIEW"; // V18 (bitácora)
     public static final String C_THIRD_PARTY_CREATE = "THIRD_PARTY_CREATE"; // V24 (crear terceros sin editarlos)
+    /**
+     * V26: global platform administrator (users.platform_admin), not a row of
+     * the permissions catalog and not part of any profile -- hence not in
+     * ALL_CODES. Only for platform endpoints (crear empresas).
+     */
+    public static final String C_PLATFORM_ADMIN = "PLATFORM_ADMIN";
 
     /** Every permission code the application checks (the V10 catalog). */
     public static final List<String> ALL_CODES = List.of(
@@ -71,6 +77,7 @@ public final class Perm {
     public static final String USER_ADMIN = "hasAuthority('PERM_USER_ADMIN')";
     public static final String AUDIT_VIEW = "hasAuthority('PERM_AUDIT_VIEW')";
     public static final String THIRD_PARTY_CREATE = "hasAuthority('PERM_THIRD_PARTY_CREATE')";
+    public static final String PLATFORM_ADMIN = "hasAuthority('PERM_PLATFORM_ADMIN')";
 
     /**
      * Only for what every user with a role in the company needs regardless of

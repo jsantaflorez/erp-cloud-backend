@@ -104,6 +104,12 @@ public class CustomUserDetailsService implements UserDetailsService {
                             .forEach(p -> permissionCodes.add(p.getCode()));
                 });
 
+        // V26: the platform administrator flag travels as a pseudo-permission
+        // (PERM_PLATFORM_ADMIN), so @PreAuthorize and the screen read it like any other.
+        if (!roleCodes.isEmpty() && user.isPlatformAdmin()) {
+            permissionCodes.add(Perm.C_PLATFORM_ADMIN);
+        }
+
         // 5. Multi-tenant barrier: user exists but has no role in the target company
         if (roleCodes.isEmpty()) {
             log.warn("AUTH_FAIL | reason: NO_COMPANY_ROLE | identityHash: {} | tenant: {}",
