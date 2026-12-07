@@ -13,6 +13,7 @@ public enum AuditEntity {
     COMPANY,
     USER,
     USER_ROLE,
+    ROLE, // perfiles (editor por empresa)
     LEGAL_TEMPLATE,
     IMPORT_PUC,
     IMPORT_THIRD_PARTIES,

@@ -41,6 +41,10 @@ public interface UserRoleRepository extends TenantAwareRepository<UserRole, Long
 
     boolean existsByUserIdAndCompanyId(Long userId, Long companyId);
 
+    /** Perfiles: how many users hold each role of the company -- role id, count. */
+    @Query("SELECT ur.role.id, COUNT(ur) FROM UserRole ur WHERE ur.company.id = :companyId GROUP BY ur.role.id")
+    List<Object[]> countUsersByRole(@Param("companyId") Long companyId);
+
     /**
      * Number of distinct companies a user has at least one role in
      * (audit 2026-11-02, C2): a user shared with other companies cannot
