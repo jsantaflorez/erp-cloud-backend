@@ -15,5 +15,8 @@ public record PreAuthResponse(
         long expiresIn,
         String email,
         String fullName,
-        List<CompanyOptionDTO> companies
+        List<CompanyOptionDTO> companies,
+        // Plataforma (2026-12-07): the user may also sign in to the platform
+        // session (no company) -- POST /api/auth/select-platform.
+        boolean platformAdmin
 ) {}

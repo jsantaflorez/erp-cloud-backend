@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.security;
 
+import com.erp.erp_cloud.entity.User;
 import com.erp.erp_cloud.audit.AuditAction;
 import com.erp.erp_cloud.audit.AuditEntity;
 import com.erp.erp_cloud.audit.AuditEvent;
@@ -91,7 +92,11 @@ public class TwoStepLoginService {
                 .map(c -> new CompanyOptionDTO(c.getId(), c.getLegalName(), c.getTradeName(), c.getTaxId()))
                 .collect(Collectors.toList());
 
-        if (companies.isEmpty()) {
+        // Plataforma (2026-12-07): a platform administrator may have no company
+        // at all (e.g. a fresh installation) and still sign in to the platform.
+        boolean platformAdmin = userRepository.findByEmail(email).map(User::isPlatformAdmin).orElse(false);
+
+        if (companies.isEmpty() && !platformAdmin) {
             // Only reachable with the right password: telling the user why is fine.
             log.warn("AUTH_STEP1_DENIED | reason: NO_ACTIVE_COMPANIES | identityHash: {}", email.hashCode());
             throw new InvalidOperationException("The user has no active company.", "NO_ACTIVE_COMPANIES");
@@ -103,7 +108,49 @@ public class TwoStepLoginService {
                 tokenProvider.getPreAuthExpirationInMs() / 1000,
                 principal.getUsername(),
                 principal.getFullName(),
-                companies);
+                companies,
+                platformAdmin);
+    }
+
+    /**
+     * Plataforma (2026-12-07): step 2 without a company, only for the platform
+     * administrator (users.platform_admin, V26). The session carries no
+     * company and only PERM_PLATFORM_ADMIN: TenantFilter lets it reach
+     * /api/v1/platform/** and nothing else, so it never sees nor touches a
+     * company's data.
+     */
+    @Transactional(readOnly = true)
+    public AuthResponse selectPlatform(String authorizationHeader) {
+        PreAuthClaims claims = preAuthClaims(authorizationHeader);
+        User user = userRepository.findByEmail(claims.email())
+                .filter(u -> u.getId().equals(claims.userId()))
+                .orElseThrow(LoginSessionExpiredException::new);
+        if (!user.isPlatformAdmin()) {
+            log.warn("AUTH_STEP2_DENIED | reason: NOT_PLATFORM_ADMIN | identityHash: {}", claims.email().hashCode());
+            throw new InvalidOperationException("No access to the platform.", "NO_PLATFORM_ACCESS");
+        }
+        UserPrincipal target = new UserPrincipal(user, null, Set.of(), Set.of(Perm.C_PLATFORM_ADMIN));
+        if (!target.isAccountNonLocked()) {
+            throw new LockedException("Account locked.");
+        }
+        if (!target.isEnabled()) {
+            throw new DisabledException("Account disabled.");
+        }
+
+        String jwt = tokenProvider.generateToken(
+                new UsernamePasswordAuthenticationToken(target, null, target.getAuthorities()));
+        auditLogin(AuditAction.LOGIN_SUCCESS, null, target.getId(), target.getUsername(), "Ingreso a la plataforma");
+        log.info("AUTH_SUCCESS | tenant: PLATFORM | identityHash: {}", claims.email().hashCode());
+
+        return new AuthResponse(
+                jwt,
+                "Bearer",
+                target.getUsername(),
+                target.getFullName(),
+                null,
+                Set.of(),
+                AuthResponse.permissionsOf(target.getAuthorities()),
+                tokenProvider.getJwtExpirationInMs() / 1000);
     }
 
     @Transactional(readOnly = true)

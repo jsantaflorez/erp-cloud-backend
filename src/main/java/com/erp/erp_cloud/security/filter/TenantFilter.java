@@ -58,6 +58,17 @@ public class TenantFilter extends OncePerRequestFilter {
         // Security, and any future @Order change would have turned it into a
         // full cross-tenant bypass.
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        // Plataforma (2026-12-07): the platform session (no company) only
+        // reaches /api/v1/platform/**, with no tenant bound; any other path
+        // falls through to MISSING_TENANT_CONTEXT below.
+        if (authentication != null
+                && authentication.getPrincipal() instanceof UserPrincipal platformPrincipal
+                && platformPrincipal.getCompanyId() == null
+                && request.getServletPath().startsWith("/api/v1/platform/")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         if (authentication == null
                 || !(authentication.getPrincipal() instanceof UserPrincipal principal)
                 || principal.getCompanyId() == null) {

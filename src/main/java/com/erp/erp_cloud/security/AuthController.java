@@ -48,4 +48,12 @@ public class AuthController {
         AuthResponse data = twoStepLoginService.selectCompany(authorization, request.companyId());
         return ResponseEntity.ok(ApiResponse.success("Authentication successful.", data));
     }
+
+    /** Plataforma (2026-12-07): step 2 without a company, platform administrator only. */
+    @PostMapping("/select-platform")
+    public ResponseEntity<ApiResponse<AuthResponse>> selectPlatform(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        AuthResponse data = twoStepLoginService.selectPlatform(authorization);
+        return ResponseEntity.ok(ApiResponse.success("Authentication successful.", data));
+    }
 }

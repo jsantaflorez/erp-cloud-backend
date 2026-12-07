@@ -25,6 +25,26 @@ import org.springframework.web.bind.annotation.RestController;
 public class PlatformCompanyController {
 
     private final CompanyProvisioningService provisioning;
+    private final com.erp.erp_cloud.repository.CompanyRepository companies;
+    private final com.erp.erp_cloud.service.CityService cityService;
+
+    /** Plataforma: every company, for the platform session (which has no company). */
+    @org.springframework.web.bind.annotation.GetMapping
+    @Operation(summary = "List all companies", description = "Platform view: id, legal name, NIT, identifier and status.")
+    public ResponseEntity<ApiResponse<java.util.List<com.erp.erp_cloud.dto.platform.PlatformCompanyDTO>>> list() {
+        var data = companies.findAll(org.springframework.data.domain.Sort.by("legalName")).stream()
+                .map(c -> new com.erp.erp_cloud.dto.platform.PlatformCompanyDTO(c.getId(), c.getLegalName(),
+                        c.getTaxId(), c.getTenantId(), Boolean.TRUE.equals(c.getActive())))
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success("Companies retrieved", data));
+    }
+
+    /** Plataforma: cities for the new-company form (the platform session cannot use /api/v1/cities). */
+    @org.springframework.web.bind.annotation.GetMapping("/cities")
+    @Operation(summary = "Cities", description = "Same list as /api/v1/cities, for the platform session.")
+    public ResponseEntity<ApiResponse<java.util.List<com.erp.erp_cloud.dto.CityResponseDTO>>> cities() {
+        return ResponseEntity.ok(ApiResponse.success("Cities retrieved", cityService.listAll()));
+    }
 
     @PostMapping
     @Operation(summary = "Create a company ready to work",
