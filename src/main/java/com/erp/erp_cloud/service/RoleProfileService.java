@@ -32,7 +32,7 @@ import java.util.UUID;
  * Perfiles restringidos, paso 2 (2026-12-07): profile editor per company.
  * Decided with the user:
  *  - standard profiles (systemRole: Administrador, Auxiliar / Contador,
- *    Digitador, Consulta, and SYS_ADMIN) are locked; they can only be
+ *    Digitador, Consulta) are locked; they can only be
  *    duplicated into a custom profile;
  *  - managed under the existing "Administrar usuarios" permission;
  *  - a custom profile can be deleted only when no user holds it.

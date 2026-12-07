@@ -80,7 +80,7 @@ public class SecurityConfig {
                         .requestMatchers("/internal/posting-relay/**").permitAll()
 
                         // Secures advanced system metrics. Only users with master roles can access monitor fields
-                        .requestMatchers("/actuator/**").hasRole("SYS_ADMIN")
+                        .requestMatchers("/actuator/**").hasAuthority("PERM_" + Perm.C_PLATFORM_ADMIN) // V27: platform administrator only
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
 
                         // B2 (2026-11-26): what each user may do under /api/v1 is

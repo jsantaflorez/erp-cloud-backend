@@ -8,7 +8,8 @@ import java.util.List;
  * from code. Same matrix the migrations left in the database (V10 + V18 + V24
  * + V25); StandardProfileMatrixIntegrationTest fails if the two drift apart.
  *
- *  - SYS_ADMIN / COMPANY_ADMIN: everything.
+ *  - COMPANY_ADMIN: everything. (SYS_ADMIN, "Administrador Global del
+ *    Sistema", was retired in V27: global powers are users.platform_admin.)
  *  - ACCOUNTANT (Auxiliar / Contador): journal entries (create, edit, annul in
  *    open periods), chart of accounts, catalogs, third parties, reports.
  *  - DIGITADOR: creates and views journal entries, views chart and catalogs,
@@ -18,7 +19,6 @@ import java.util.List;
  */
 public enum StandardProfile {
 
-    SYS_ADMIN("Administrador Global del Sistema", Perm.ALL_CODES),
     COMPANY_ADMIN("Administrador", Perm.ALL_CODES),
     ACCOUNTANT("Auxiliar / Contador", List.of(
             Perm.C_JOURNAL_ENTRY_READ, Perm.C_JOURNAL_ENTRY_CREATE, Perm.C_JOURNAL_ENTRY_UPDATE, Perm.C_JOURNAL_ENTRY_ANNUL,
