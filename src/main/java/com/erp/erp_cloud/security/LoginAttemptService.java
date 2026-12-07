@@ -109,11 +109,17 @@ public class LoginAttemptService {
                     + "ON DUPLICATE KEY UPDATE failures = failures + 1";
             jdbc.update(sql, ipKey(email, ip), minute);
             jdbc.update(sql, accountKey(email), minute);
+            // FIX (2026-12-07): the occasional cleanup ran OUTSIDE this
+            // transaction, i.e. inside the caller's -- and the login step 1
+            // is @Transactional(readOnly = true), so roughly one wrong
+            // password in CLEANUP_ONE_IN answered 500 ("Connection is
+            // read-only") instead of 401. Found by an integration test that
+            // failed at random.
+            if (ThreadLocalRandom.current().nextInt(CLEANUP_ONE_IN) == 0) {
+                long oldest = minute - Math.max(lockMinutes, accountWindowMinutes);
+                jdbc.update("DELETE FROM auth_login_failures WHERE window_start < ?", oldest);
+            }
         });
-        if (ThreadLocalRandom.current().nextInt(CLEANUP_ONE_IN) == 0) {
-            long oldest = minute - Math.max(lockMinutes, accountWindowMinutes);
-            jdbc.update("DELETE FROM auth_login_failures WHERE window_start < ?", oldest);
-        }
     }
 
     /** After a right password: forgets this IP's failures for the user and records the login. */
