@@ -41,6 +41,16 @@ gcloud storage buckets update gs://<PROJECT_ID>-tfstate --versioning
 ```
 El estado de Terraform contiene las contraseñas generadas: ese bucket debe seguir privado.
 
+**Proyecto nuevo (aprendido en el primer apply, 2026-12-08):** antes del primer `plan`:
+```bash
+gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com
+gcloud components install beta   # una vez, como administrador
+gcloud beta services identity create --service=workflows.googleapis.com --project=<PROJECT_ID>
+```
+Si el `apply` falla con "API has not been used ... SERVICE_DISABLED", espera 2 minutos y repite `plan` + `apply`.
+En PowerShell, pon entre comillas los argumentos con `=`: `tofu plan "-var-file=envs/piloto.tfvars" "-out=piloto.tfplan"`.
+El presupuesto va en la moneda de la cuenta de facturación (`budget_currency`, `budget_amount`).
+
 ### 2. Variables
 ```bash
 cp envs/piloto.tfvars.example envs/piloto.tfvars   # git lo ignora

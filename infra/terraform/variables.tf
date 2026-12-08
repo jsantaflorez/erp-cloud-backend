@@ -109,8 +109,16 @@ variable "export_time_zone" {
 }
 
 # ---------------------------------------------------------------- budget
-variable "budget_usd" {
-  description = "Monthly budget in USD. Credits are excluded so alerts reflect real spend."
+# 2026-12-08: the amount must be in the billing account's currency (a COP
+# account rejects USD with "invalid argument").
+variable "budget_currency" {
+  description = "Currency of the billing account (USD, COP...)."
+  type        = string
+  default     = "USD"
+}
+
+variable "budget_amount" {
+  description = "Monthly budget in budget_currency. Credits are excluded so alerts reflect real spend."
   type        = number
   default     = 15
 }

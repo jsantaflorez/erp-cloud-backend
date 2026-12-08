@@ -52,10 +52,11 @@ resource "google_project_iam_custom_role" "pre_deploy_backup" {
 }
 
 resource "google_project_iam_member" "ci" {
-  for_each = toset([
-    "roles/run.developer",
-    google_project_iam_custom_role.pre_deploy_backup.name,
-  ])
+  # Static keys: a custom role's name is only known after apply (2026-12-08).
+  for_each = {
+    run_developer     = "roles/run.developer"
+    pre_deploy_backup = google_project_iam_custom_role.pre_deploy_backup.name
+  }
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.ci.email}"
@@ -87,11 +88,12 @@ resource "google_project_iam_custom_role" "sql_export" {
 }
 
 resource "google_project_iam_member" "backup" {
-  for_each = toset([
-    google_project_iam_custom_role.sql_export.name,
-    "roles/logging.logWriter",
-    "roles/workflows.invoker",
-  ])
+  # Static keys: a custom role's name is only known after apply (2026-12-08).
+  for_each = {
+    sql_export        = google_project_iam_custom_role.sql_export.name
+    logging_writer    = "roles/logging.logWriter"
+    workflows_invoker = "roles/workflows.invoker"
+  }
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.backup.email}"

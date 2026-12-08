@@ -9,3 +9,7 @@ cors_allowed_origins = "https://app.zorusaas.com"
 
 # Match the local MySQL version: docker exec mysql_erp mysql --version
 db_version = "MYSQL_8_4"
+
+# Must match the billing account currency (Facturacion > cuenta).
+budget_currency = "USD"
+budget_amount   = 15
