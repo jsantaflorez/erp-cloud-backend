@@ -50,7 +50,7 @@ variable "cors_allowed_origins" {
 variable "db_version" {
   description = "Cloud SQL MySQL version. Must match the local server (SELECT VERSION();): MYSQL_8_0 or MYSQL_8_4."
   type        = string
-  default     = "MYSQL_8_0"
+  default     = "MYSQL_8_4"
 }
 
 variable "db_tier" {
