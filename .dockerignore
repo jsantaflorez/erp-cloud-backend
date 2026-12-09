@@ -11,3 +11,8 @@ infra/
 *.sql.gz
 *.sql.gz.sha256
 backups/
+
+# 2026-12-08: local scripts (some handle passwords) and backups never go into the build.
+sql/
+tools/
+_respaldo_bloque0_2026-11-19/
