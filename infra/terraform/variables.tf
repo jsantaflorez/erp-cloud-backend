@@ -46,6 +46,12 @@ variable "cors_allowed_origins" {
 # B2 (2026-11-26): admin_roles removed -- permissions now live in
 # role_permissions (migration V10), not in configuration.
 
+variable "trusted_proxy_hops" {
+  description = "X-Forwarded-For entries appended by our own proxies (login rate limit reads the client IP that many positions from the right). Measured with Firebase Hosting -> Cloud Run."
+  type        = number
+  default     = 1
+}
+
 # ---------------------------------------------------------------- database
 variable "db_version" {
   description = "Cloud SQL MySQL version. Must match the local server (SELECT VERSION();): MYSQL_8_0 or MYSQL_8_4."
