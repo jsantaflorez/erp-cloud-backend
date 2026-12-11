@@ -11,6 +11,7 @@ import com.erp.erp_cloud.exception.InvalidOperationException;
 import com.erp.erp_cloud.exception.ResourceNotFoundException;
 import com.erp.erp_cloud.repository.ChartOfAccountsRepository;
 import com.erp.erp_cloud.repository.CompanyRepository;
+import com.erp.erp_cloud.repository.TaxRepository;
 import com.erp.erp_cloud.security.context.TenantContext;
 import com.erp.erp_cloud.service.base.TenantAwareService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class ChartOfAccountService extends TenantAwareService {
 
     private final ChartOfAccountsRepository repository;
     private final CompanyRepository companyRepository;
+    private final TaxRepository taxRepository;
 
 
     // ═══════════════════════════════════════════════════════════
@@ -61,13 +63,15 @@ public class ChartOfAccountService extends TenantAwareService {
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "ChartOfAccount (parent)", request.getParentId()));
 
-            // BUSINESS RULE: Posting (auxiliary) accounts cannot have children
-
+            // BUSINESS RULE: Posting (auxiliary) accounts cannot have children.
+            // 2026-12-10 (salida a la nube): a new company gets the full PUC
+            // with every 6-digit subcuenta as a posting account, so adding a
+            // bank sub-account (11100501 under 111005) was blocked. The
+            // parent now becomes a group account automatically, but only
+            // while it has no journal entries and no linked tax -- otherwise
+            // those would be left hanging on a non-posting account.
             if (parent.isPostingAccount()) {
-                throw new InvalidOperationException(
-                        "Cannot add children to a posting account",
-                        "PARENT_IS_POSTING_ACCOUNT"
-                );
+                convertParentToGroupAccount(parent, companyId);
             }
 
 
@@ -111,6 +115,34 @@ public class ChartOfAccountService extends TenantAwareService {
         audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.CHART_OF_ACCOUNTS, saved.getId(),
                 saved.getCode() + " " + saved.getName()).withAfter(created));
         return created;
+    }
+
+    /**
+     * 2026-12-10: turns a posting account into a group (non-posting) account
+     * so it can receive its first sub-account. Refused when the account
+     * already has movements or a tax parametrized on it.
+     */
+    private void convertParentToGroupAccount(ChartOfAccounts parent, Long companyId) {
+        if (repository.existsByCompanyIdAndAccount(companyId, parent)) {
+            throw new InvalidOperationException(
+                    "Cannot add children to a posting account that already has journal entry movements",
+                    "PARENT_POSTING_HAS_MOVEMENTS");
+        }
+        if (taxRepository.existsByCompanyIdAndAccount(companyId, parent)) {
+            throw new InvalidOperationException(
+                    "Cannot add children to a posting account linked to a tax",
+                    "PARENT_POSTING_HAS_TAX");
+        }
+        ChartOfAccountResponseDTO before = mapToResponseDTO(parent);
+        parent.setPostingAccount(false);
+        parent.setRequiresThirdParty(false);
+        parent.setRequiresCostCenter(false);
+        ChartOfAccounts savedParent = repository.save(parent);
+        log.info("Account converted to group to receive a child | id: {} | code: {} | tenant: {}",
+                savedParent.getId(), savedParent.getCode(), companyId);
+        audit(AuditEvent.of(AuditAction.UPDATE, AuditEntity.CHART_OF_ACCOUNTS, savedParent.getId(),
+                savedParent.getCode() + " " + savedParent.getName())
+                .withBefore(before).withAfter(mapToResponseDTO(savedParent)));
     }
 
     /**

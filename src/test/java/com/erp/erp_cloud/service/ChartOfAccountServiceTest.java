@@ -13,6 +13,7 @@ import com.erp.erp_cloud.exception.InvalidOperationException;
 import com.erp.erp_cloud.exception.ResourceNotFoundException;
 import com.erp.erp_cloud.repository.ChartOfAccountsRepository;
 import com.erp.erp_cloud.repository.CompanyRepository;
+import com.erp.erp_cloud.repository.TaxRepository;
 import com.erp.erp_cloud.security.context.TenantContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,7 @@ class ChartOfAccountServiceTest {
 
     @Mock private ChartOfAccountsRepository repository;
     @Mock private CompanyRepository companyRepository;
+    @Mock private TaxRepository taxRepository;
 
     private ChartOfAccountService service;
     private Company testCompany;
@@ -52,7 +54,7 @@ class ChartOfAccountServiceTest {
         MockitoAnnotations.openMocks(this);
         TenantContext.setCurrentTenant(COMPANY_ID);
 
-        service = new ChartOfAccountService(repository, companyRepository);
+        service = new ChartOfAccountService(repository, companyRepository, taxRepository);
 
         testCompany = new Company();
         testCompany.setId(COMPANY_ID);
@@ -220,16 +222,46 @@ class ChartOfAccountServiceTest {
     // ============================================================
 
     @Test
-    @DisplayName("create() rejects adding a child under a posting (auxiliary) account")
-    void create_parentIsPostingAccount_throws() {
-        ChartOfAccounts parent = existingAccount(1L, "110501", (byte) 4, true, AccountClass.ASSET, null);
+    @DisplayName("create() turns a posting parent without movements into a group account (2026-12-10)")
+    void create_parentIsPostingAccountWithoutMovements_convertsParent() {
+        ChartOfAccounts parent = existingAccount(1L, "111005", (byte) 4, true, AccountClass.ASSET, null);
+        parent.setRequiresThirdParty(true);
         when(repository.findByIdAndCompany(1L, COMPANY_ID)).thenReturn(Optional.of(parent));
+        when(repository.existsByCompanyIdAndAccount(COMPANY_ID, parent)).thenReturn(false);
+        when(taxRepository.existsByCompanyIdAndAccount(COMPANY_ID, parent)).thenReturn(false);
 
-        ChartOfAccountRequest request = baseRequest("11050101", false, 1L);
+        ChartOfAccountResponseDTO result = service.create(baseRequest("11100501", true, 1L));
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThat(result.getCode()).isEqualTo("11100501");
+        assertThat(parent.isPostingAccount()).isFalse();
+        assertThat(parent.isRequiresThirdParty()).isFalse();
+    }
+
+    @Test
+    @DisplayName("create() still rejects a child under a posting account that has movements")
+    void create_parentIsPostingAccountWithMovements_throws() {
+        ChartOfAccounts parent = existingAccount(1L, "111005", (byte) 4, true, AccountClass.ASSET, null);
+        when(repository.findByIdAndCompany(1L, COMPANY_ID)).thenReturn(Optional.of(parent));
+        when(repository.existsByCompanyIdAndAccount(COMPANY_ID, parent)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(baseRequest("11100501", true, 1L)))
                 .isInstanceOf(InvalidOperationException.class)
-                .hasMessageContaining("posting account");
+                .hasFieldOrPropertyWithValue("errorCode", "PARENT_POSTING_HAS_MOVEMENTS");
+        assertThat(parent.isPostingAccount()).isTrue();
+    }
+
+    @Test
+    @DisplayName("create() still rejects a child under a posting account linked to a tax")
+    void create_parentIsPostingAccountWithTax_throws() {
+        ChartOfAccounts parent = existingAccount(1L, "236540", (byte) 4, true, AccountClass.ASSET, null);
+        when(repository.findByIdAndCompany(1L, COMPANY_ID)).thenReturn(Optional.of(parent));
+        when(repository.existsByCompanyIdAndAccount(COMPANY_ID, parent)).thenReturn(false);
+        when(taxRepository.existsByCompanyIdAndAccount(COMPANY_ID, parent)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(baseRequest("23654001", true, 1L)))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasFieldOrPropertyWithValue("errorCode", "PARENT_POSTING_HAS_TAX");
+        assertThat(parent.isPostingAccount()).isTrue();
     }
 
     @Test

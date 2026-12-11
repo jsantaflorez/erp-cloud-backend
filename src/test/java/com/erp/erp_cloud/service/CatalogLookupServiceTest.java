@@ -10,6 +10,7 @@ import com.erp.erp_cloud.repository.ChartOfAccountsRepository;
 import com.erp.erp_cloud.repository.CityRepository;
 import com.erp.erp_cloud.repository.CompanyRepository;
 import com.erp.erp_cloud.repository.CostCenterRepository;
+import com.erp.erp_cloud.repository.TaxRepository;
 import com.erp.erp_cloud.repository.JournalEntryRepository;
 import com.erp.erp_cloud.repository.ThirdPartyRepository;
 import com.erp.erp_cloud.security.context.TenantContext;
@@ -51,6 +52,7 @@ class CatalogLookupServiceTest {
     @Mock private CityRepository cityRepository;
     @Mock private CostCenterRepository costCenterRepository;
     @Mock private JournalEntryRepository journalEntryRepository;
+    @Mock private TaxRepository taxRepository;
 
     private ChartOfAccountService accountService;
     private ThirdPartyService thirdPartyService;
@@ -59,7 +61,7 @@ class CatalogLookupServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         TenantContext.setCurrentTenant(COMPANY_ID);
-        accountService = new ChartOfAccountService(accountRepository, companyRepository);
+        accountService = new ChartOfAccountService(accountRepository, companyRepository, taxRepository);
         thirdPartyService = new ThirdPartyService(thirdPartyRepository, cityRepository,
                 costCenterRepository, journalEntryRepository, companyRepository);
     }
