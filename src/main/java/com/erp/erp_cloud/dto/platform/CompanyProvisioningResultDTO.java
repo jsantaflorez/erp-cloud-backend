@@ -9,6 +9,7 @@ public record CompanyProvisioningResultDTO(
         String legalName,
         List<String> profiles,
         int accountsImported,
+        Integer accountsActive,
         List<String> documentTypes,
         String adminEmail,
         boolean adminCreated

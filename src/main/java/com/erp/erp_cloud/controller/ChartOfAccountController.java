@@ -38,6 +38,7 @@ public class ChartOfAccountController {
     private final ChartAccountTemplateImportService chartAccountTemplateImportService;
     private final com.erp.erp_cloud.service.SiewinPucImportService siewinPucImportService;
     private final com.erp.erp_cloud.service.ChartOfAccountResetService chartOfAccountResetService;
+    private final com.erp.erp_cloud.service.ChartOfAccountBranchService chartOfAccountBranchService;
 
     /**
      * Create a new account entry.
@@ -341,6 +342,32 @@ public class ChartOfAccountController {
         chartOfAccountService.activate(id);
         return ResponseEntity.ok(new ApiResponse<>("Account activated successfully", true, null));
 
+    }
+
+    /**
+     * Activacion por paquetes, Fase 1 (2026-12-12): what activating /
+     * deactivating the whole branch of this account would change.
+     */
+    @PreAuthorize(Perm.ACCOUNT_PLAN_UPDATE)
+    @GetMapping("/{id}/branch-preview")
+    @Operation(summary = "Preview branch activation", description = "Accounts that would change and accounts that would be skipped (with reason).")
+    public ResponseEntity<ApiResponse<ChartBranchChangeDTO>> branchPreview(@PathVariable Long id,
+                                                                         @RequestParam boolean activate) {
+        return ResponseEntity.ok(ApiResponse.success("Branch preview", chartOfAccountBranchService.preview(id, activate)));
+    }
+
+    @PreAuthorize(Perm.ACCOUNT_PLAN_UPDATE)
+    @PatchMapping("/{id}/activate-branch")
+    @Operation(summary = "Activate branch", description = "Activates the account, all its sub-accounts and its parents.")
+    public ResponseEntity<ApiResponse<ChartBranchChangeDTO>> activateBranch(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Branch activated", chartOfAccountBranchService.apply(id, true)));
+    }
+
+    @PreAuthorize(Perm.ACCOUNT_PLAN_UPDATE)
+    @PatchMapping("/{id}/deactivate-branch")
+    @Operation(summary = "Deactivate branch", description = "Deactivates the account and its sub-accounts, skipping accounts with movements, taxes, document types or closing defaults.")
+    public ResponseEntity<ApiResponse<ChartBranchChangeDTO>> deactivateBranch(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Branch deactivated", chartOfAccountBranchService.apply(id, false)));
     }
 
 

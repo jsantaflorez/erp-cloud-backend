@@ -27,6 +27,7 @@ public class PlatformCompanyController {
     private final CompanyProvisioningService provisioning;
     private final com.erp.erp_cloud.repository.CompanyRepository companies;
     private final com.erp.erp_cloud.service.CityService cityService;
+    private final com.erp.erp_cloud.service.ChartActivationService chartActivation;
 
     /** Plataforma: every company, for the platform session (which has no company). */
     @org.springframework.web.bind.annotation.GetMapping
@@ -44,6 +45,14 @@ public class PlatformCompanyController {
     @Operation(summary = "Cities", description = "Same list as /api/v1/cities, for the platform session.")
     public ResponseEntity<ApiResponse<java.util.List<com.erp.erp_cloud.dto.CityResponseDTO>>> cities() {
         return ResponseEntity.ok(ApiResponse.success("Cities retrieved", cityService.listAll()));
+    }
+
+    /** Activacion por paquetes (V28): entity types, sectors and modules of a PUC template. */
+    @org.springframework.web.bind.annotation.GetMapping("/chart-packages")
+    @Operation(summary = "Chart activation packages", description = "Packages of a PUC template for the new-company form (empty = template without packages).")
+    public ResponseEntity<ApiResponse<java.util.List<com.erp.erp_cloud.dto.platform.ChartActivationPackageDTO>>> chartPackages(
+            @org.springframework.web.bind.annotation.RequestParam com.erp.erp_cloud.enums.ChartTemplateType template) {
+        return ResponseEntity.ok(ApiResponse.success("Packages retrieved", chartActivation.listPackages(template)));
     }
 
     @PostMapping

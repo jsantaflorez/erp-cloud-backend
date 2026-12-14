@@ -36,7 +36,8 @@ import java.util.Map;
  * ONE transaction (any failure leaves nothing behind):
  *  1. the company (tenant_id and NIT not repeated);
  *  2. its 5 standard profiles (StandardProfileSeeder);
- *  3. inside the NEW company's context: the PUC template (if chosen), the
+ *  3. inside the NEW company's context: the PUC template (if chosen) with
+ *     only the chosen activation packages left active (V28, 2026-12-12), the
  *     basic document types (CE, RC, NC, CC, FV -- decided with the user) and
  *     the first administrator (new or existing user, profile Administrador).
  * Only for the platform administrator (users.platform_admin, V26). The
@@ -62,11 +63,13 @@ public class CompanyProvisioningService extends TenantAwareService {
     private final StandardProfileSeeder profileSeeder;
     private final ChartAccountTemplateImportService chartImporter;
     private final UserManagementService userManagement;
+    private final ChartActivationService chartActivation;
 
     public CompanyProvisioningService(CompanyRepository companies, CityRepository cities, UserRepository users,
                                       DocumentTypeRepository documentTypes, StandardProfileSeeder profileSeeder,
                                       ChartAccountTemplateImportService chartImporter,
-                                      UserManagementService userManagement) {
+                                      UserManagementService userManagement,
+                                      ChartActivationService chartActivation) {
         this.companies = companies;
         this.cities = cities;
         this.users = users;
@@ -74,6 +77,7 @@ public class CompanyProvisioningService extends TenantAwareService {
         this.profileSeeder = profileSeeder;
         this.chartImporter = chartImporter;
         this.userManagement = userManagement;
+        this.chartActivation = chartActivation;
     }
 
     @Transactional
@@ -89,6 +93,9 @@ public class CompanyProvisioningService extends TenantAwareService {
         if (companies.findByTenantId(tenantId).isPresent()) {
             throw new InvalidOperationException("That company identifier is already in use.", "COMPANY_TENANT_ID_TAKEN");
         }
+        // Activacion por paquetes (V28): validated before creating anything.
+        boolean usePackages = req.chartTemplate() != null
+                && chartActivation.validateChoice(req.chartTemplate(), req.entityType(), req.sectors(), req.modules());
         City city = cities.findById(req.cityId())
                 .orElseThrow(() -> new ResourceNotFoundException("City with ID " + req.cityId() + " not found"));
         String adminEmail = req.adminEmail().trim().toLowerCase(Locale.ROOT);
@@ -118,6 +125,7 @@ public class CompanyProvisioningService extends TenantAwareService {
             // the caller had only the id, or no context at all
         }
         int accounts = 0;
+        Integer accountsActive = null;
         List<String> createdTypes = new ArrayList<>();
         try {
             TenantContext.setContext(company);
@@ -137,12 +145,19 @@ public class CompanyProvisioningService extends TenantAwareService {
                 documentTypes.save(d);
                 createdTypes.add(dt[0]);
             }
+            if (usePackages) {
+                accountsActive = chartActivation.apply(companyId, req.chartTemplate(), req.entityType(),
+                        req.sectors(), req.modules());
+            }
             userManagement.createOrInviteUser(new CreateUserRequest(adminEmail, req.adminFirstName(),
                     req.adminLastName(), req.adminPassword(),
                     List.of(profiles.get(StandardProfile.COMPANY_ADMIN).getId())));
             audit(AuditEvent.of(AuditAction.CREATE, AuditEntity.COMPANY, companyId, company.getLegalName())
                     .withSummary("Empresa creada desde la plataforma: " + profiles.size() + " perfiles, "
-                            + accounts + " cuentas, tipos " + createdTypes + ", administrador " + adminEmail));
+                            + accounts + " cuentas"
+                            + (accountsActive == null ? "" : " (" + accountsActive + " activas: " + req.entityType()
+                                    + ", " + req.sectors() + ", " + (req.modules() == null ? "[]" : req.modules()) + ")")
+                            + ", tipos " + createdTypes + ", administrador " + adminEmail));
         } finally {
             if (previousCompany != null) {
                 TenantContext.setContext(previousCompany);
@@ -156,7 +171,7 @@ public class CompanyProvisioningService extends TenantAwareService {
         log.info("COMPANY_PROVISIONED | companyId: {} | tenantId: {} | accounts: {} | admin: {}",
                 companyId, tenantId, accounts, adminEmail);
         return new CompanyProvisioningResultDTO(companyId, tenantId, company.getLegalName(),
-                profiles.values().stream().map(Role::getName).toList(), accounts, createdTypes,
+                profiles.values().stream().map(Role::getName).toList(), accounts, accountsActive, createdTypes,
                 adminEmail, adminIsNew);
     }
 

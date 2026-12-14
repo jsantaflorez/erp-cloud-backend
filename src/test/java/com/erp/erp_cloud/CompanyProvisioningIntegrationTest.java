@@ -89,18 +89,28 @@ class CompanyProvisioningIntegrationTest {
         req.put("adminFirstName", "Admin");
         req.put("adminLastName", "Alta");
         req.put("adminPassword", PASSWORD);
+        req.put("entityType", "ENT_SOCIEDAD_ACCIONES");
+        req.put("sectors", List.of("SEC_COMERCIO"));
+        req.put("modules", List.of("MOD_NOMINA"));
 
         // Without the platform flag: forbidden.
         String plainToken = login(homeEmail, home.getId());
         assertThat(status("/api/v1/platform/companies", req, plainToken)).isEqualTo(403);
 
-        // With it: created, with profiles, PUC, document types and admin.
+        // V28: with the PUC, the entity type and at least one sector are required.
         String platformToken = login(platformEmail, home.getId());
+        Map<String, Object> noSector = new LinkedHashMap<>(req);
+        noSector.put("sectors", List.of());
+        assertThat(status("/api/v1/platform/companies", noSector, platformToken)).isEqualTo(400);
+
+        // With it: created, with profiles, PUC, document types and admin.
         JsonNode created = call("/api/v1/platform/companies", req, platformToken, 200);
         Long companyId = created.path("companyId").asLong();
         assertThat(created.path("profiles")).hasSize(StandardProfile.values().length);
         assertThat(created.path("accountsImported").asInt()).isGreaterThan(100);
         assertThat(created.path("adminCreated").asBoolean()).isTrue();
+        int active = created.path("accountsActive").asInt();
+        assertThat(active).isGreaterThan(50).isLessThan(created.path("accountsImported").asInt());
 
         // The new administrator works in the new company. Test-only: the whole
         // test is one transaction, so the persistence context still holds the
@@ -120,6 +130,13 @@ class CompanyProvisioningIntegrationTest {
                 ORDER BY a.code""", ChartOfAccounts.class)
                 .setParameter("c", companyId).setMaxResults(2).getResultList();
         assertThat(cash).as("posting accounts 11xx in the imported PUC").hasSize(2);
+        // V28: only the chosen packages stay active (with their sub-accounts and parents).
+        for (String code : List.of("4", "41", "4135", "6135", "3105", "1105", "5105", "4175")) {
+            assertThat(activeFlag(companyId, code)).as("active " + code).isTrue();
+        }
+        for (String code : List.of("4140", "6140", "3130", "3115", "12", "5210")) {
+            assertThat(activeFlag(companyId, code)).as("inactive " + code).isFalse();
+        }
         Long ceId = em.createQuery("SELECT d.id FROM DocumentType d WHERE d.company.id = :c AND d.code = 'CE'", Long.class)
                 .setParameter("c", companyId).getSingleResult();
 
@@ -142,9 +159,40 @@ class CompanyProvisioningIntegrationTest {
                         + "AND is_open = 0 AND balances_built_at IS NOT NULL",
                 Integer.class, companyId, day.getYear(), day.getMonthValue());
         assertThat(summarized).isEqualTo(1);
+
+        // Fase 1 (2026-12-12): deactivating branch 11 skips the two accounts
+        // with movements (and keeps their parents), the rest goes inactive.
+        em.flush();
+        Long group11 = accountId(companyId, "11");
+        JsonNode preview = callGet("/api/v1/chart-of-accounts/" + group11 + "/branch-preview?activate=false", token);
+        assertThat(preview.path("skipped")).hasSize(2);
+        assertThat(preview.path("skipped").get(0).path("reason").asString()).isEqualTo("HAS_MOVEMENTS");
+        JsonNode done = callPatch("/api/v1/chart-of-accounts/" + group11 + "/deactivate-branch", token);
+        assertThat(done.path("changed").asInt()).isEqualTo(preview.path("changed").asInt()).isGreaterThan(0);
+        em.flush();
+        assertThat(activeFlag(companyId, cash.get(0).getCode())).isTrue();
+        assertThat(activeFlag(companyId, "11")).isTrue();
+        assertThat(activeFlag(companyId, "1120")).isFalse();
+
+        // Activating 414005 brings back its inactive parent 4140 (41 and 4 were active).
+        JsonNode activated = callPatch("/api/v1/chart-of-accounts/" + accountId(companyId, "414005") + "/activate-branch", token);
+        assertThat(activated.path("changed").asInt()).isEqualTo(2);
+        assertThat(activeFlag(companyId, "4140")).isTrue();
+        assertThat(activeFlag(companyId, "414010")).isFalse();
+    }
+
+    private Long accountId(Long companyId, String code) {
+        return jdbc.queryForObject("SELECT id FROM chart_of_accounts WHERE company_id = ? AND code = ?",
+                Long.class, companyId, code);
     }
 
     // ───────────────────────────── helpers ─────────────────────────────
+
+    private boolean activeFlag(Long companyId, String code) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT active FROM chart_of_accounts WHERE company_id = ? AND code = ?",
+                Boolean.class, companyId, code));
+    }
 
     private Company company(String name, String nit, City city) {
         Company c = new Company();
@@ -208,6 +256,23 @@ class CompanyProvisioningIntegrationTest {
         boolean good = false;
         for (int s : ok) good |= res.getStatus() == s;
         assertThat(good).as(res.getStatus() + " " + text).isTrue();
+        JsonNode node = objectMapper.readTree(text);
+        return node.has("data") && node.has("success") ? node.get("data") : node;
+    }
+
+    private JsonNode callGet(String url, String token) throws Exception {
+        JsonNode node = objectMapper.readTree(getBody(url, token));
+        return node.has("data") && node.has("success") ? node.get("data") : node;
+    }
+
+    private JsonNode callPatch(String url, String token) throws Exception {
+        int q = url.indexOf('?');
+        MockHttpServletResponse res = mockMvc.perform(
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(url)
+                        .servletPath(q < 0 ? url : url.substring(0, q))
+                        .header("Authorization", "Bearer " + token)).andReturn().getResponse();
+        String text = res.getContentAsString(StandardCharsets.UTF_8);
+        assertThat(res.getStatus()).as(res.getStatus() + " " + text).isEqualTo(200);
         JsonNode node = objectMapper.readTree(text);
         return node.has("data") && node.has("success") ? node.get("data") : node;
     }
