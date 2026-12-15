@@ -195,6 +195,16 @@ public class SiewinPucImportService extends TenantAwareService {
         SIEWIN_GROUP_CATEGORY_2.put("52", AccountCategory.SALES_EXPENSE);             // Operacionales de ventas (NEW 2026-11-17)
         SIEWIN_GROUP_CATEGORY_2.put("53", AccountCategory.NON_OPERATING_EXPENSE);     // No operacionales
         SIEWIN_GROUP_CATEGORY_2.put("62", AccountCategory.COST_OF_GOODS_SOLD);        // Compras (NEW 2026-11-17; 6225 Devolucion en compras queda credito por la regla DEVOLUCION)
+        // NEW 2026-12-15: standard PUC groups first seen in a farm (finca) SIEWIN
+        // export. Same meaning as Decreto 2650; checked against the real file.
+        SIEWIN_GROUP_CATEGORY_2.put("14", AccountCategory.INVENTORY);                 // Inventarios (incl. cultivos en desarrollo)
+        SIEWIN_GROUP_CATEGORY_2.put("19", AccountCategory.OTHER_ASSET);               // Valorizaciones
+        SIEWIN_GROUP_CATEGORY_2.put("24", AccountCategory.TAXES_PAYABLE);             // Impuestos, gravamenes y tasas
+        SIEWIN_GROUP_CATEGORY_2.put("26", AccountCategory.ACCRUED_EXPENSES);          // Pasivos estimados y provisiones
+        SIEWIN_GROUP_CATEGORY_2.put("38", AccountCategory.OTHER_EQUITY);              // Superavit por valorizaciones
+        SIEWIN_GROUP_CATEGORY_2.put("54", AccountCategory.TAX_EXPENSE);               // Impuesto de renta y complementarios
+        SIEWIN_GROUP_CATEGORY_2.put("59", AccountCategory.OTHER_EXPENSE);             // Ganancias y perdidas
+        SIEWIN_GROUP_CATEGORY_2.put("61", AccountCategory.COST_OF_SALES);             // Costo de ventas y prestacion de servicios
     }
 
     // 4-digit SIEWIN subgroup (nivel1+nivel2, re-derived) -> category.
@@ -243,6 +253,8 @@ public class SiewinPucImportService extends TenantAwareService {
         SIEWIN_GROUP_CATEGORY_4.put("3710", AccountCategory.RETAINED_EARNINGS);         // Perdidas acumuladas
         SIEWIN_GROUP_CATEGORY_4.put("4170", AccountCategory.SERVICE_REVENUE);           // Otras actividades de servicios comunitarios
         SIEWIN_GROUP_CATEGORY_4.put("4175", AccountCategory.SERVICE_REVENUE);           // Devoluciones, rebajas y dctos (DB) -- contra-revenue, same group
+        SIEWIN_GROUP_CATEGORY_4.put("4105", AccountCategory.SALES_REVENUE);             // Agricultura, ganaderia, caza y silvicultura (NEW 2026-12-15, finca)
+        SIEWIN_GROUP_CATEGORY_4.put("4135", AccountCategory.SALES_REVENUE);             // Comercio al por mayor y al por menor (NEW 2026-12-15, finca)
         SIEWIN_GROUP_CATEGORY_4.put("4210", AccountCategory.FINANCIAL_INCOME);          // Financieros
         SIEWIN_GROUP_CATEGORY_4.put("4250", AccountCategory.OTHER_REVENUE);             // Recuperaciones
         SIEWIN_GROUP_CATEGORY_4.put("4255", AccountCategory.OTHER_REVENUE);             // Indemnizaciones

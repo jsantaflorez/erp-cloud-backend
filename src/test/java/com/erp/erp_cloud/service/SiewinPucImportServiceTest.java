@@ -321,4 +321,46 @@ class SiewinPucImportServiceTest {
         assertThat(result.createdAccounts()).filteredOn(a -> a.code().equals("62250501"))
                 .singleElement().satisfies(a -> assertThat(a.nature()).isEqualTo("C"));
     }
+
+    @Test
+    @DisplayName("Standard groups of a farm PUC (14, 19, 24, 26, 38, 54, 59, 61, 4105, 4135) get their category")
+    void fullImport_farmGroups_haveCategory() {
+        when(chartOfAccountsRepository.existsByCompanyId(COMPANY_ID)).thenReturn(false);
+        List<SiewinPucRowDTO> rows = List.of(
+                row(14, 0, 0, "INVENTARIOS", 0),
+                row(14, 25, 0, "CULTIVOS EN DESARROLLO", 0),
+                row(14, 25, 5, "CAFE", 1),
+                row(19, 0, 0, "VALORIZACIONES", 0),
+                row(24, 0, 0, "IMPUESTOS, GRAVAMENES Y TASAS", 0),
+                row(24, 8, 0, "IMPTO A LAS VENTAS POR PAGAR", 0),
+                row(26, 0, 0, "PASIVOS ESTIMADOS Y PROVISIONES", 0),
+                row(38, 0, 0, "SUPERAVIT POR VALORIZACIONES", 0),
+                row(41, 0, 0, "OPERACIONALES", 0),
+                row(41, 5, 0, "AGRICULTURA, GANADERIA, CAZA Y SILVICULTURA", 0),
+                row(41, 5, 5, "CAFE", 1),
+                row(41, 35, 0, "COMERCIO AL POR MAYOR Y AL POR MENOR", 0),
+                row(54, 0, 0, "IMPTO DE RENTA", 0),
+                row(59, 0, 0, "GANANCIAS Y PERDIDAS", 0),
+                row(61, 0, 0, "COSTO DE VENTAS", 0),
+                row(61, 55, 0, "ACTIVIDADES EMPRESARIALES", 0));
+
+        service.importFromSiewin(new SiewinPucImportRequest(rows));
+
+        org.mockito.ArgumentCaptor<ChartOfAccountRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(ChartOfAccountRequest.class);
+        verify(chartOfAccountService, org.mockito.Mockito.atLeastOnce()).create(captor.capture());
+        java.util.Map<String, com.erp.erp_cloud.enums.AccountCategory> byCode = new java.util.HashMap<>();
+        captor.getAllValues().forEach(r -> byCode.put(r.getCode(), r.getAccountCategory()));
+
+        assertThat(byCode).containsEntry("142505", com.erp.erp_cloud.enums.AccountCategory.INVENTORY)
+                .containsEntry("19", com.erp.erp_cloud.enums.AccountCategory.OTHER_ASSET)
+                .containsEntry("2408", com.erp.erp_cloud.enums.AccountCategory.TAXES_PAYABLE)
+                .containsEntry("26", com.erp.erp_cloud.enums.AccountCategory.ACCRUED_EXPENSES)
+                .containsEntry("38", com.erp.erp_cloud.enums.AccountCategory.OTHER_EQUITY)
+                .containsEntry("410505", com.erp.erp_cloud.enums.AccountCategory.SALES_REVENUE)
+                .containsEntry("4135", com.erp.erp_cloud.enums.AccountCategory.SALES_REVENUE)
+                .containsEntry("54", com.erp.erp_cloud.enums.AccountCategory.TAX_EXPENSE)
+                .containsEntry("59", com.erp.erp_cloud.enums.AccountCategory.OTHER_EXPENSE)
+                .containsEntry("6155", com.erp.erp_cloud.enums.AccountCategory.COST_OF_SALES);
+    }
 }
