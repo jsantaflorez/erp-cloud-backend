@@ -22,7 +22,7 @@ PROJECT="${PROJECT:?set PROJECT}"
 SOURCE_INSTANCE="${SOURCE_INSTANCE:?set SOURCE_INSTANCE}"
 REGION="${REGION:-us-east1}"
 NETWORK="${NETWORK:-erp-vpc}"
-DB_VERSION="${DB_VERSION:-MYSQL_8_0}"
+DB_VERSION="${DB_VERSION:-MYSQL_8_4}"
 TEMP="erp-drill-$(date -u +%Y%m%d%H%M)"
 GC="gcloud --project=${PROJECT} --quiet"
 START=$(date +%s)
@@ -38,7 +38,11 @@ case "${MODE}" in
   pitr)
     POINT=$(date -u -d '-15 minutes' +%Y-%m-%dT%H:%M:%SZ)
     echo ">> Cloning ${SOURCE_INSTANCE} as it was at ${POINT} into ${TEMP}"
-    $GC sql instances clone "${SOURCE_INSTANCE}" "${TEMP}" --point-in-time="${POINT}"
+    # 2026-12-14: a clone can take longer than gcloud's default wait (~10 min);
+    # run it async and wait up to 1 hour so cleanup never fires mid-clone.
+    OP=$($GC sql instances clone "${SOURCE_INSTANCE}" "${TEMP}" --point-in-time="${POINT}" \
+      --async --format='value(name)')
+    $GC sql operations wait "${OP}" --timeout=3600
     ;;
   export)
     BUCKET="${BUCKET:?set BUCKET}"
@@ -53,7 +57,8 @@ case "${MODE}" in
     TEMP_SA=$($GC sql instances describe "${TEMP}" --format='value(serviceAccountEmailAddress)')
     $GC storage buckets add-iam-policy-binding "gs://${BUCKET}" \
       --member="serviceAccount:${TEMP_SA}" --role=roles/storage.objectViewer >/dev/null
-    $GC sql import sql "${TEMP}" "${LATEST}" --database=erpdb
+    OP=$($GC sql import sql "${TEMP}" "${LATEST}" --database=erpdb --async --format='value(name)')
+    $GC sql operations wait "${OP}" --timeout=3600
     $GC storage buckets remove-iam-policy-binding "gs://${BUCKET}" \
       --member="serviceAccount:${TEMP_SA}" --role=roles/storage.objectViewer >/dev/null || true
     ;;
