@@ -205,6 +205,12 @@ public class SiewinPucImportService extends TenantAwareService {
         SIEWIN_GROUP_CATEGORY_2.put("54", AccountCategory.TAX_EXPENSE);               // Impuesto de renta y complementarios
         SIEWIN_GROUP_CATEGORY_2.put("59", AccountCategory.OTHER_EXPENSE);             // Ganancias y perdidas
         SIEWIN_GROUP_CATEGORY_2.put("61", AccountCategory.COST_OF_SALES);             // Costo de ventas y prestacion de servicios
+        // NEW 2026-12-16: class 7 (costos de produccion o de operacion), first
+        // seen in the GuardaBosques SIEWIN export. Decreto 2650 meaning.
+        SIEWIN_GROUP_CATEGORY_2.put("71", AccountCategory.COST_OF_GOODS_SOLD);        // Materia prima
+        SIEWIN_GROUP_CATEGORY_2.put("72", AccountCategory.COST_OF_GOODS_SOLD);        // Mano de obra directa
+        SIEWIN_GROUP_CATEGORY_2.put("73", AccountCategory.COST_OF_GOODS_SOLD);        // Costos indirectos
+        SIEWIN_GROUP_CATEGORY_2.put("74", AccountCategory.COST_OF_SERVICES);          // Contratos de servicios
     }
 
     // 4-digit SIEWIN subgroup (nivel1+nivel2, re-derived) -> category.

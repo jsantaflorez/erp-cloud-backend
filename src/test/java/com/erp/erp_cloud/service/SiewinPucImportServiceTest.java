@@ -363,4 +363,28 @@ class SiewinPucImportServiceTest {
                 .containsEntry("59", com.erp.erp_cloud.enums.AccountCategory.OTHER_EXPENSE)
                 .containsEntry("6155", com.erp.erp_cloud.enums.AccountCategory.COST_OF_SALES);
     }
+
+    @Test
+    @DisplayName("Class 7 groups (71-74, costos de produccion) get their category")
+    void fullImport_productionCostGroups_haveCategory() {
+        when(chartOfAccountsRepository.existsByCompanyId(COMPANY_ID)).thenReturn(false);
+        List<SiewinPucRowDTO> rows = List.of(
+                row(71, 0, 0, "MATERIA PRIMA", 0),
+                row(72, 0, 0, "MANO DE OBRA DIRECTA", 0),
+                row(73, 0, 0, "COSTOS INDIRECTOS", 0),
+                row(74, 0, 0, "CONTRATOS DE SERVICIOS", 0));
+
+        service.importFromSiewin(new SiewinPucImportRequest(rows));
+
+        org.mockito.ArgumentCaptor<ChartOfAccountRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(ChartOfAccountRequest.class);
+        verify(chartOfAccountService, org.mockito.Mockito.atLeastOnce()).create(captor.capture());
+        java.util.Map<String, com.erp.erp_cloud.enums.AccountCategory> byCode = new java.util.HashMap<>();
+        captor.getAllValues().forEach(r -> byCode.put(r.getCode(), r.getAccountCategory()));
+
+        assertThat(byCode).containsEntry("71", com.erp.erp_cloud.enums.AccountCategory.COST_OF_GOODS_SOLD)
+                .containsEntry("72", com.erp.erp_cloud.enums.AccountCategory.COST_OF_GOODS_SOLD)
+                .containsEntry("73", com.erp.erp_cloud.enums.AccountCategory.COST_OF_GOODS_SOLD)
+                .containsEntry("74", com.erp.erp_cloud.enums.AccountCategory.COST_OF_SERVICES);
+    }
 }
