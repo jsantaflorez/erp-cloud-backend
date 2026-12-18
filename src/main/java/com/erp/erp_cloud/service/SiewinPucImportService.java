@@ -73,7 +73,7 @@ import java.util.TreeSet;
  *    runs in the browser, only cell extraction. Keeps the API JSON-only,
  *    no new file-upload infrastructure.
  *
- * 4. SCOPE -- requiresThirdParty (pucm_bare == 6) and requiresCostCenter
+ * 4. SCOPE -- requiresThirdParty (pucm_bare != 0) and requiresCostCenter
  *    (pucm_ceco != 0) ARE mapped in this version (see createOne()). Every
  *    other t_puc_maestro26 column was 100% zero/empty in the real sample
  *    and stays unmapped -- see SiewinPucRowDTO's javadoc.
@@ -211,6 +211,8 @@ public class SiewinPucImportService extends TenantAwareService {
         SIEWIN_GROUP_CATEGORY_2.put("72", AccountCategory.COST_OF_GOODS_SOLD);        // Mano de obra directa
         SIEWIN_GROUP_CATEGORY_2.put("73", AccountCategory.COST_OF_GOODS_SOLD);        // Costos indirectos
         SIEWIN_GROUP_CATEGORY_2.put("74", AccountCategory.COST_OF_SERVICES);          // Contratos de servicios
+        // NEW 2026-12-18: first seen in the Laura Vicuna SIEWIN export.
+        SIEWIN_GROUP_CATEGORY_2.put("16", AccountCategory.INTANGIBLE_ASSET);          // Intangibles
     }
 
     // 4-digit SIEWIN subgroup (nivel1+nivel2, re-derived) -> category.
@@ -555,7 +557,10 @@ public class SiewinPucImportService extends TenantAwareService {
             AccountCategory category = resolveCategory(code, name);
             AccountNature nature = resolveNature(code, name, accountClass);
             boolean postingAccount = nz(d.row().imputable()) == 1;
-            boolean requiresThirdParty = nz(d.row().bare()) == 6;
+            // pucm_bare (SIEWIN): 0 sin, 1 retefuente, 2 IVA compras, 3 IVA ventas,
+            // 4 reteIVA, 5 reteICA, 6 cuenta terceros, 7 retencion CREE. Todas
+            // salvo 0 se reportan por tercero (certificados, medios magneticos).
+            boolean requiresThirdParty = nz(d.row().bare()) != 0;
             boolean requiresCostCenter = nz(d.row().ceco()) != 0;
 
             if (looksTruncated(name)) {

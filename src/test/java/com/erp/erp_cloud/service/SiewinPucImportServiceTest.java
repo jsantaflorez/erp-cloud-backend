@@ -387,4 +387,36 @@ class SiewinPucImportServiceTest {
                 .containsEntry("73", com.erp.erp_cloud.enums.AccountCategory.COST_OF_GOODS_SOLD)
                 .containsEntry("74", com.erp.erp_cloud.enums.AccountCategory.COST_OF_SERVICES);
     }
+    @Test
+    @DisplayName("Intangibles (16) get a category and every non-zero pucm_bare requires a third party")
+    void fullImport_intangiblesAndTaxBareTypes() {
+        when(chartOfAccountsRepository.existsByCompanyId(COMPANY_ID)).thenReturn(false);
+        List<SiewinPucRowDTO> rows = List.of(
+                row(16, 0, 0, "INTANGIBLES", 0),
+                row(16, 35, 0, "LICENCIAS", 0),
+                row(16, 35, 5, "LICENCIAS", 1),
+                row(23, 0, 0, "CUENTAS POR PAGAR", 0),
+                row(23, 65, 0, "RETENCION EN LA FUENTE", 0),
+                new SiewinPucRowDTO(23, 65, 15, 0, 0, 0, "RTE FTE HONORARIOS", 1, 1, 0),
+                row(23, 68, 0, "ICA RETENIDO", 0),
+                new SiewinPucRowDTO(23, 68, 5, 0, 0, 0, "ICA RETENIDO", 1, 5, 0),
+                row(23, 80, 0, "ACREEDORES VARIOS", 0),
+                new SiewinPucRowDTO(23, 80, 30, 0, 0, 0, "FONDOS", 1, 6, 0),
+                new SiewinPucRowDTO(23, 80, 95, 0, 0, 0, "OTROS", 1, 0, 0));
+
+        service.importFromSiewin(new SiewinPucImportRequest(rows));
+
+        org.mockito.ArgumentCaptor<ChartOfAccountRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(ChartOfAccountRequest.class);
+        verify(chartOfAccountService, org.mockito.Mockito.atLeastOnce()).create(captor.capture());
+        java.util.Map<String, ChartOfAccountRequest> byCode = new java.util.HashMap<>();
+        captor.getAllValues().forEach(r -> byCode.put(r.getCode(), r));
+
+        assertThat(byCode.get("163505").getAccountCategory())
+                .isEqualTo(com.erp.erp_cloud.enums.AccountCategory.INTANGIBLE_ASSET);
+        assertThat(byCode.get("236515").getRequiresThirdParty()).isTrue();
+        assertThat(byCode.get("236805").getRequiresThirdParty()).isTrue();
+        assertThat(byCode.get("238030").getRequiresThirdParty()).isTrue();
+        assertThat(byCode.get("238095").getRequiresThirdParty()).isFalse();
+    }
 }
