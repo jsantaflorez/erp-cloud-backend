@@ -10,11 +10,18 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.erp.erp_cloud.entity.City;
+import com.erp.erp_cloud.entity.Company;
+import com.erp.erp_cloud.enums.TaxRegime;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
  * FE paso 3 (V29): the database itself enforces the rules approved on 2026-12-21. Each test rolls back.
@@ -28,8 +35,30 @@ class BillingSchemaIntegrationTest {
 
     @Autowired private JdbcTemplate jdbc;
 
+    @PersistenceContext private EntityManager em;
+
+    /**
+     * Two throwaway companies inside the test transaction (rolled back at the end). The CI database is
+     * empty, so the tests cannot rely on existing companies (same reason as posting.TestCompanyFixture).
+     */
     private List<Long> companies() {
-        return jdbc.queryForList("SELECT company_id FROM t_companies ORDER BY company_id LIMIT 2", Long.class);
+        City city = em.createQuery("SELECT c FROM City c ORDER BY c.id", City.class).setMaxResults(1).getSingleResult();
+        List<Long> ids = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            Company c = new Company();
+            c.setLegalName("FE PRUEBA " + suffix);
+            c.setTaxId("8" + Math.abs(suffix.hashCode() % 100000000));
+            c.setTaxRegime(TaxRegime.VAT_REGISTERED);
+            c.setCity(city);
+            c.setEmail("fe." + suffix + "@prueba.zoru");
+            c.setTenantId("fe-" + suffix);
+            c.setActive(true);
+            em.persist(c);
+            em.flush();
+            ids.add(c.getId());
+        }
+        return ids;
     }
 
     private void resolution(long company, String kind, String prefix, long from, long to, String status) {
@@ -64,7 +93,6 @@ class BillingSchemaIntegrationTest {
     @DisplayName("V29: dos empresas pueden tener el mismo prefijo activo")
     void samePrefixInTwoCompanies() {
         List<Long> cs = companies();
-        assumeThat(cs).hasSize(2);
         resolution(cs.get(0), "FV", "ZT", 1, 1000, "ACTIVE");
         resolution(cs.get(1), "FV", "ZT", 1, 1000, "ACTIVE");
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM numbering_resolutions WHERE prefix = 'ZT' AND status = 'ACTIVE'", Integer.class);
