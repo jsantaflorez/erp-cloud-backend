@@ -35,6 +35,22 @@ public interface NumberingResolutionRepository extends JpaRepository<NumberingRe
                                              @Param("kind") SalesDocumentKind kind,
                                              @Param("prefix") String prefix);
 
+    /**
+     * PENDING resolutions of a company + kind, locked, that are valid on the given day: the
+     * candidates to take over when the ACTIVE one runs out or expires (oldest first).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT r FROM NumberingResolution r
+            WHERE r.companyId = :companyId AND r.docKind = :kind
+              AND r.status = com.erp.erp_cloud.enums.NumberingResolutionStatus.PENDING
+              AND r.validFrom <= :day AND r.validTo >= :day
+            ORDER BY r.validFrom ASC, r.rangeFrom ASC
+            """)
+    List<NumberingResolution> lockPendingValidOn(@Param("companyId") Long companyId,
+                                                 @Param("kind") SalesDocumentKind kind,
+                                                 @Param("day") java.time.LocalDate day);
+
     /** PENDING resolutions ready to take over when the ACTIVE one runs out or expires, oldest range first. */
     List<NumberingResolution> findByCompanyIdAndDocKindAndStatusOrderByValidFromAscRangeFromAsc(
             Long companyId, SalesDocumentKind kind, NumberingResolutionStatus status);
