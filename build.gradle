@@ -93,5 +93,7 @@ dependencies {
 	implementation 'io.github.openhtmltopdf:openhtmltopdf-core:1.1.30'
 	implementation 'io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.1.30'
 	implementation 'io.github.openhtmltopdf:openhtmltopdf-slf4j:1.1.30'
+	// Facturacion electronica (2026-12-24): codigo QR de la representacion grafica (solo el nucleo, sin AWT extra).
+	implementation 'com.google.zxing:core:3.5.3'
 }
 

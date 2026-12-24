@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<style>
+  /* Representacion grafica de la factura electronica (FE paso 7, 2026-12-24).
+     openhtmltopdf solo soporta CSS 2.1: nada de flexbox, grid ni calc.
+     Todo lo que va lado a lado usa tablas de maquetacion (.layout). */
+  @page { size: letter; margin: 1.4cm 1.4cm 1.6cm 1.4cm; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1f2937; font-size: 9pt; line-height: 1.35; }
+  table.layout { width: 100%; border-collapse: separate; border-spacing: 0; }
+  table.layout td { vertical-align: top; padding: 0; }
+  .logo img { max-height: 60px; max-width: 170px; }
+  .company .name { font-size: 12pt; font-weight: 700; color: #0f172a; }
+  .company div { margin: 1px 0; }
+  .docbox { border: 1.5px solid #0f172a; border-radius: 6px; padding: 8px 10px; text-align: center; }
+  .docbox .kind { font-size: 10pt; font-weight: 700; letter-spacing: 0.03em; color: #0f172a; }
+  .docbox .number { font-size: 14pt; font-weight: 700; margin: 4px 0; }
+  .docbox .draft { color: #b91c1c; }
+  .meta { margin-top: 4px; font-size: 8pt; color: #334155; text-align: left; }
+  .resolution { margin: 8px 0 10px; font-size: 7.5pt; color: #475569; }
+  .party { border: 1px solid #cbd5e1; border-radius: 6px; margin: 6px 0 10px; }
+  .party h2 { margin: 0; padding: 4px 10px; font-size: 8pt; letter-spacing: 0.04em; text-transform: uppercase; background: #0f172a; color: #ffffff; }
+  .party table.layout td { padding: 5px 10px; width: 50%; }
+  .label { font-size: 7pt; text-transform: uppercase; color: #64748b; }
+  table.lines { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
+  table.lines th, table.lines td { border: 1px solid #e2e8f0; padding: 4px 6px; font-size: 8pt; }
+  table.lines th { background: #f1f5f9; text-align: left; color: #334155; }
+  .num { text-align: right; }
+  table.totals { width: 100%; border-collapse: collapse; }
+  table.totals td { padding: 3px 6px; font-size: 8.5pt; border-bottom: 1px solid #e2e8f0; }
+  table.totals tr.grand td { font-size: 10.5pt; font-weight: 700; border-top: 1.5px solid #0f172a; border-bottom: none; }
+  .wh { margin-top: 8px; border: 1px dashed #94a3b8; border-radius: 6px; padding: 5px 8px; font-size: 7.5pt; color: #475569; }
+  .notes { margin-top: 8px; font-size: 8pt; }
+  .footer { margin-top: 14px; border-top: 1px solid #cbd5e1; padding-top: 8px; font-size: 7.5pt; color: #334155; }
+  .cufe { word-wrap: break-word; font-family: "Courier New", monospace; font-size: 7pt; }
+  .qr img { width: 105px; height: 105px; }
+  .watermark { position: fixed; top: 40%; left: 8%; font-size: 46pt; color: #fecaca; font-weight: 700; z-index: -1; }
+</style>
+</head>
+<body>
+{{#draft}}<div class="watermark">BORRADOR - SIN VALIDEZ</div>{{/draft}}
+
+<table class="layout">
+  <tr>
+    {{#has_logo}}<td class="logo" style="width: 180px;"><img src="{{company_logo}}" alt=""/></td>{{/has_logo}}
+    <td class="company" style="padding-right: 10px;">
+      <div class="name">{{company_name}}</div>
+      {{#company_trade_name}}<div>{{company_trade_name}}</div>{{/company_trade_name}}
+      <div>NIT {{company_nit}}</div>
+      {{#company_address}}<div>{{company_address}}</div>{{/company_address}}
+      <div>{{company_city}}</div>
+      {{#company_phone}}<div>Tel. {{company_phone}}</div>{{/company_phone}}
+      {{#company_email}}<div>{{company_email}}</div>{{/company_email}}
+    </td>
+    <td style="width: 210px;">
+      <div class="docbox">
+        <div class="kind">{{doc_title}}</div>
+        {{#draft}}<div class="number draft">BORRADOR</div>{{/draft}}
+        {{^draft}}<div class="number">No. {{doc_number}}</div>{{/draft}}
+        <div class="meta">
+          <div><span class="label">Fecha de emisión:</span> {{issue_at}}</div>
+          {{#due_date}}<div><span class="label">Vencimiento:</span> {{due_date}}</div>{{/due_date}}
+          <div><span class="label">Forma de pago:</span> {{payment_form}}</div>
+          <div><span class="label">Medio de pago:</span> {{payment_means}}</div>
+        </div>
+      </div>
+    </td>
+  </tr>
+</table>
+
+{{#resolution_text}}<div class="resolution">{{resolution_text}}</div>{{/resolution_text}}
+
+<div class="party">
+  <h2>Adquiriente</h2>
+  <table class="layout">
+    <tr>
+      <td>
+        <div class="label">Nombre o razón social</div><div>{{customer_name}}</div>
+        <div class="label">Identificación</div><div>{{customer_id}}</div>
+      </td>
+      <td>
+        {{#customer_address}}<div class="label">Dirección</div><div>{{customer_address}}</div>{{/customer_address}}
+        <div class="label">Ciudad</div><div>{{customer_city}}</div>
+        {{#customer_email}}<div class="label">Correo</div><div>{{customer_email}}</div>{{/customer_email}}
+      </td>
+    </tr>
+  </table>
+</div>
+
+{{#reference_text}}<div class="notes"><strong>Documento referenciado:</strong> {{reference_text}}</div>{{/reference_text}}
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th style="width: 22px;">#</th>
+      <th>Descripción</th>
+      <th class="num" style="width: 55px;">Cantidad</th>
+      <th style="width: 40px;">Unid.</th>
+      <th class="num" style="width: 78px;">Precio unit.</th>
+      <th class="num" style="width: 65px;">Descuento</th>
+      <th class="num" style="width: 50px;">Imp. %</th>
+      <th class="num" style="width: 85px;">Valor</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{#lines}}
+    <tr>
+      <td>{{no}}</td>
+      <td>{{description}}</td>
+      <td class="num">{{quantity}}</td>
+      <td>{{unit}}</td>
+      <td class="num">{{unit_price}}</td>
+      <td class="num">{{discount}}</td>
+      <td class="num">{{tax_rates}}</td>
+      <td class="num">{{value}}</td>
+    </tr>
+    {{/lines}}
+  </tbody>
+</table>
+
+<table class="layout">
+  <tr>
+    <td style="padding-right: 14px;">
+      {{#has_withholdings}}
+      <div class="wh">
+        <strong>Retenciones informativas</strong> (las practica el comprador; no modifican el total de la factura)
+        {{#withholdings}}<div>{{name}}: base {{base}} × {{rate}} % = {{amount}}</div>{{/withholdings}}
+      </div>
+      {{/has_withholdings}}
+      {{#notes}}<div class="notes"><strong>Observaciones:</strong> {{notes}}</div>{{/notes}}
+    </td>
+    <td style="width: 250px;">
+      <table class="totals">
+        <tr><td>Subtotal</td><td class="num">{{subtotal}}</td></tr>
+        <tr><td>Base gravable</td><td class="num">{{taxable_base}}</td></tr>
+        {{#tax_groups}}<tr><td>{{name}} {{rate}} %</td><td class="num">{{amount}}</td></tr>{{/tax_groups}}
+        <tr class="grand"><td>Total a pagar</td><td class="num">{{total}}</td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<div class="footer">
+  <table class="layout">
+    <tr>
+      <td style="padding-right: 10px;">
+        {{^draft}}
+        <div><strong>{{cufe_label}}:</strong></div>
+        <div class="cufe">{{cufe}}</div>
+        {{/draft}}
+        <div style="margin-top: 6px;">Representación gráfica de la {{doc_title_lower}}.</div>
+        <div>Software: {{software_name}} · Fabricante del software: {{software_maker}}</div>
+        {{#draft}}<div style="color: #b91c1c;">Documento en borrador: no ha sido emitido ni validado por la DIAN.</div>{{/draft}}
+      </td>
+      {{#qr_image}}<td class="qr" style="width: 110px;"><img src="{{qr_image}}" alt="QR"/></td>{{/qr_image}}
+    </tr>
+  </table>
+</div>
+</body>
+</html>
