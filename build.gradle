@@ -33,6 +33,11 @@ tasks.register('integrationTest', Test) {
 	testClassesDirs = sourceSets.test.output.classesDirs
 	classpath = sourceSets.test.runtimeClasspath
 }
+// FE (regla DIAN ZE02): the JDK XML signature must not wrap base64 with line breaks. The JDK reads this property
+// only once, when its XML security classes load, so it is set at JVM start for every test task (and in main()).
+tasks.withType(Test).configureEach {
+	systemProperty 'com.sun.org.apache.xml.internal.security.ignoreLineBreaks', 'true'
+}
 repositories {
 	mavenCentral()
 }
