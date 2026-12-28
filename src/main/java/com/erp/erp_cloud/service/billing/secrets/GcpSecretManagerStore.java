@@ -1,5 +1,6 @@
 package com.erp.erp_cloud.service.billing.secrets;
 
+import com.erp.erp_cloud.service.billing.gcp.GcpMetadata;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -10,7 +11,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
 import java.util.zip.CRC32C;
@@ -28,24 +28,18 @@ import java.util.zip.CRC32C;
  */
 public class GcpSecretManagerStore implements BillingSecretStore {
 
-    public static final URI METADATA = URI.create("http://metadata.google.internal");
+    public static final URI METADATA = GcpMetadata.SERVER;
     public static final URI API = URI.create("https://secretmanager.googleapis.com");
 
     private final HttpClient http;
-    private final URI metadata;
     private final URI api;
-    private final Clock clock;
+    private final GcpMetadata gcp;
     private final ObjectMapper json = new ObjectMapper();
-    private volatile String projectId;
-    private volatile String token;
-    private volatile Instant tokenExpires = Instant.EPOCH;
 
     public GcpSecretManagerStore(HttpClient http, URI metadata, URI api, String projectId, Clock clock) {
         this.http = http;
-        this.metadata = metadata;
         this.api = api;
-        this.projectId = (projectId == null || projectId.isBlank()) ? null : projectId.trim();
-        this.clock = clock;
+        this.gcp = new GcpMetadata(http, metadata, projectId, clock);
     }
 
     @Override
@@ -90,12 +84,16 @@ public class GcpSecretManagerStore implements BillingSecretStore {
     }
 
     private String base() {
-        return api + "/v1/projects/" + project();
+        try {
+            return api + "/v1/projects/" + gcp.projectId();
+        } catch (GcpMetadata.GcpException e) {
+            throw new BillingSecretException(e.getMessage(), false, e);
+        }
     }
 
     private HttpResponse<String> send(HttpRequest.Builder b, String name) {
         try {
-            return http.send(b.header("Authorization", "Bearer " + token()).timeout(Duration.ofSeconds(20)).build(),
+            return http.send(b.header("Authorization", "Bearer " + token(name)).timeout(Duration.ofSeconds(20)).build(),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new BillingSecretException("Secret Manager no respondio para " + name + ".", false, e);
@@ -105,46 +103,17 @@ public class GcpSecretManagerStore implements BillingSecretStore {
         }
     }
 
+    private String token(String name) {
+        try {
+            return gcp.token();
+        } catch (GcpMetadata.GcpException e) {
+            throw new BillingSecretException(e.getMessage() + " (secreto " + name + ")", false, e);
+        }
+    }
+
     private static void requireOk(HttpResponse<String> r, String action, String name) {
         if (r.statusCode() / 100 != 2) {
             throw new BillingSecretException("No se pudo " + action + " el secreto " + name + " (HTTP " + r.statusCode() + ").", false, null);
-        }
-    }
-
-    private String project() {
-        if (projectId == null) projectId = metadataGet("/computeMetadata/v1/project/project-id").trim();
-        return projectId;
-    }
-
-    private synchronized String token() {
-        if (token == null || clock.instant().isAfter(tokenExpires)) {
-            Map<?, ?> t = json.readValue(metadataGet("/computeMetadata/v1/instance/service-accounts/default/token"), Map.class);
-            Object access = t.get("access_token");
-            if (access == null || access.toString().isEmpty()) {
-                throw new BillingSecretException("El servidor de metadatos no entrego token.", false, null);
-            }
-            token = access.toString();
-            long expiresIn = t.get("expires_in") instanceof Number n ? n.longValue() : 0L;
-            // Renew one minute before it expires.
-            tokenExpires = clock.instant().plusSeconds(Math.max(0, expiresIn - 60));
-        }
-        return token;
-    }
-
-    private String metadataGet(String path) {
-        try {
-            HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(metadata + path))
-                    .header("Metadata-Flavor", "Google").timeout(Duration.ofSeconds(5)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (r.statusCode() != 200) {
-                throw new BillingSecretException("Servidor de metadatos HTTP " + r.statusCode() + ".", false, null);
-            }
-            return r.body();
-        } catch (IOException e) {
-            throw new BillingSecretException("Sin servidor de metadatos (solo existe en Google Cloud).", false, e);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new BillingSecretException("Consulta de metadatos interrumpida.", false, e);
         }
     }
 

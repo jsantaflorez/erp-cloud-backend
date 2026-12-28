@@ -50,6 +50,10 @@ public class BillingSettings extends BaseEntity {
     @Column(name = "test_set_id", length = 100)
     private String testSetId;
 
+    /** V32: issuer fiscal responsibilities (RUT box 53) for cbc:TaxLevelCode, e.g. "O-13;O-15" or "R-99-PN". */
+    @Column(name = "tax_level_codes", length = 100)
+    private String taxLevelCodes;
+
     @Column(name = "sender_email", length = 150)
     private String senderEmail;
 
