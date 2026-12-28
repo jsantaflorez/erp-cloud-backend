@@ -106,6 +106,18 @@ public class SalesDocument extends BaseEntity {
     @Column(name = "cufe_cude", length = 96)
     private String cufeCude;
 
+    /** V31: name of the XML sent to the DIAN, assigned once when signing (a resend reuses it). */
+    @Column(name = "xml_file_name", length = 40)
+    private String xmlFileName;
+
+    /** V31: Cloud Storage path of the signed XML, always under company/&lt;companyId&gt;/. */
+    @Column(name = "signed_xml_object", length = 512)
+    private String signedXmlObject;
+
+    /** V31: when the DIAN accepted the document. */
+    @Column(name = "dian_validated_at")
+    private LocalDateTime dianValidatedAt;
+
     @Column(name = "certificate_id")
     private Long certificateId;
 
