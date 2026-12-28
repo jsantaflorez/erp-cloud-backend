@@ -11,4 +11,6 @@ import java.util.Optional;
 public interface SalesDocumentRepository extends JpaRepository<SalesDocument, Long> {
 
     Optional<SalesDocument> findByIdAndCompanyId(Long id, Long companyId);
+
+    org.springframework.data.domain.Page<SalesDocument> findByCompanyIdOrderByIdDesc(Long companyId, org.springframework.data.domain.Pageable pageable);
 }

@@ -157,15 +157,17 @@ class EndpointPermissionCoverageTest {
         String adminBlock = sql.substring(sql.indexOf("r.code IN ('SYS_ADMIN', 'COMPANY_ADMIN') AND p.code IN"),
                 sql.indexOf("r.code = 'ACCOUNTANT' AND p.code IN"));
         // Permissions added after V10, each in its own migration that creates
-        // the permission and grants it to SYS_ADMIN/COMPANY_ADMIN.
+        // the permission and grants it to the Administrador (COMPANY_ADMIN;
+        // V33 grants it only to COMPANY_ADMIN, SYS_ADMIN was retired in V27).
         for (String later : List.of("db/migration/V18__audit_view_permission.sql",
-                "db/migration/V24__standard_profiles_digitador.sql")) {
+                "db/migration/V24__standard_profiles_digitador.sql",
+                "db/migration/V33__invoice_permissions.sql")) {
             try (var in = getClass().getClassLoader().getResourceAsStream(later)) {
                 assertThat(in).as(later + " en el classpath").isNotNull();
                 String laterSql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                assertThat(laterSql).contains("r.code IN ('SYS_ADMIN', 'COMPANY_ADMIN')");
+                assertThat(laterSql).contains("'COMPANY_ADMIN'");
                 catalog += laterSql.substring(laterSql.indexOf("INSERT INTO permissions"), laterSql.indexOf("WHERE NOT EXISTS"));
-                adminBlock += laterSql.substring(laterSql.indexOf("JOIN permissions p ON"), laterSql.indexOf("WHERE r.code IN"));
+                adminBlock += laterSql.substring(laterSql.indexOf("JOIN permissions p ON"), laterSql.indexOf("WHERE r.code"));
             }
         }
         for (String code : Perm.ALL_CODES) {
