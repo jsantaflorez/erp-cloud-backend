@@ -7,7 +7,8 @@ name: CI
 
 on:
   push:
-    branches: [java17]
+    # fe-fase2: electronic invoicing branch (2026-12-28), merged into java17 by tested parts.
+    branches: [java17, fe-fase2]
   pull_request:
 
 permissions:
