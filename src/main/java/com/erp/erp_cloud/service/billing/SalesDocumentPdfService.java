@@ -131,7 +131,9 @@ public class SalesDocumentPdfService extends TenantAwareService {
 
         m.put("customer_name", customer.getLegalDisplayName());
         m.put("customer_id", customer.getDocumentType() + " " + customer.getDocumentNumber()
-                + (customer.getVerificationDigit() == null ? "" : "-" + customer.getVerificationDigit()));
+                // The DV only exists for a NIT; a cedula with a DV stored by mistake prints without it.
+                + (customer.getVerificationDigit() == null || customer.getDocumentType() != com.erp.erp_cloud.enums.IdentificationDocumentType.NIT
+                        ? "" : "-" + customer.getVerificationDigit()));
         m.put("customer_address", blankToNull(customer.getAddress()));
         m.put("customer_city", customer.getCity() == null ? "" : customer.getCity().getName());
         String customerEmail = blankToNull(customer.getBillingEmail()) != null ? customer.getBillingEmail() : blankToNull(customer.getEmail());

@@ -35,7 +35,8 @@
   .footer { margin-top: 14px; border-top: 1px solid #cbd5e1; padding-top: 8px; font-size: 7.5pt; color: #334155; }
   .cufe { word-wrap: break-word; font-family: "Courier New", monospace; font-size: 7pt; }
   .qr img { width: 105px; height: 105px; }
-  .watermark { position: fixed; top: 40%; left: 8%; font-size: 46pt; color: #fecaca; font-weight: 700; z-index: -1; }
+  /* One diagonal line across the page, behind the content (was two lines over the footer). */
+  .watermark { position: fixed; top: 45%; left: 2%; width: 100%; white-space: nowrap; font-size: 38pt; color: #fee2e2; font-weight: 700; z-index: -1; transform: rotate(-30deg); transform-origin: 50% 50%; }
 </style>
 </head>
 <body>
