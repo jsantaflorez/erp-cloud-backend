@@ -120,9 +120,8 @@ public class BillingConfigService extends TenantAwareService {
             if (s.getSoftwareId() == null) fail("Falta el identificador del software.", "BILLING_SOFTWARE_ID_MISSING");
             if (s.getSoftwarePinSecret() == null) fail("Falta el PIN del software.", "BILLING_PIN_MISSING");
             if (s.getTaxLevelCodes() == null) fail("Faltan las responsabilidades fiscales del emisor.", "BILLING_ISSUER_TAX_LEVEL_MISSING");
-            if (s.getEnvironment() == BillingEnvironment.HABILITACION && s.getTestSetId() == null) {
-                fail("Falta el TestSetId de habilitacion.", "BILLING_TEST_SET_MISSING");
-            }
+            // TestSetId is optional: with it, habilitacion sends go to the company's test set; without it (set
+            // already accepted), each document is validated on its own (SendBillSync).
             if (certificates.findFirstByCompanyIdAndStatus(companyId, BillingCertificateStatus.ACTIVE).isEmpty()) {
                 fail("Falta el certificado digital activo.", "BILLING_CERTIFICATE_MISSING");
             }

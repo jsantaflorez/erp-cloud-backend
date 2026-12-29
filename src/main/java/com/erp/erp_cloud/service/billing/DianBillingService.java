@@ -193,7 +193,9 @@ public class DianBillingService extends TenantAwareService {
             return call(companyId, doc, p.settings(), DianOperation.SEND_BILL, zipName, () -> client.sendBillSync(cred, zipName, zip));
         }
         if (p.settings().getTestSetId() == null || p.settings().getTestSetId().isBlank()) {
-            throw new InvalidOperationException("Falta el TestSetId de habilitacion.", "BILLING_TEST_SET_MISSING");
+            // Habilitacion without a test set (the company's set was already accepted): each document is validated
+            // on its own by the habilitacion web service (SendBillSync), without counting for any set.
+            return call(companyId, doc, p.settings(), DianOperation.SEND_BILL, zipName, () -> client.sendBillSync(cred, zipName, zip));
         }
         return call(companyId, doc, p.settings(), DianOperation.SEND_TEST_SET, zipName,
                 () -> client.sendTestSetAsync(cred, zipName, zip, p.settings().getTestSetId()));
@@ -296,7 +298,12 @@ public class DianBillingService extends TenantAwareService {
                     : r.zipKey() == null ? DianOutcome.REJECTED : DianOutcome.IN_PROCESS;
         }
         if (r.accepted()) return DianOutcome.ACCEPTED;
-        if (Boolean.FALSE.equals(r.valid()) && !"66".equals(r.statusCode())) return DianOutcome.REJECTED;
+        // A rejection always lists the rules that failed. IsValid=false WITHOUT rules is the service refusing the
+        // request, not a validation of the document (e.g. 2026-12-29: StatusCode 2 "Set de prueba ... se encuentra
+        // Aceptado": the test set is closed and the document was never validated) -> the document keeps its state.
+        if (Boolean.FALSE.equals(r.valid()) && !"66".equals(r.statusCode())) {
+            return r.errors().isEmpty() ? DianOutcome.SERVICE_ERROR : DianOutcome.REJECTED;
+        }
         return DianOutcome.IN_PROCESS;
     }
 

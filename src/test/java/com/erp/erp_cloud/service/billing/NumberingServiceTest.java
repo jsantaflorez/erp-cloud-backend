@@ -109,4 +109,30 @@ class NumberingServiceTest {
                 .isInstanceOf(InvalidOperationException.class)
                 .hasMessageContaining("No hay una resolucion");
     }
+
+    @Test
+    @DisplayName("Sin prefijo usa la única resolución activa del tipo (p. ej. SETP)")
+    void blankPrefixUsesTheOnlyActive() {
+        NumberingResolution active = res(10, "SETP", 990000000L, 995000000L, 990000000L, NumberingResolutionStatus.ACTIVE);
+        when(repo.findByCompanyIdAndDocKindAndStatusOrderByValidFromAscRangeFromAsc(CO, SalesDocumentKind.FV, NumberingResolutionStatus.ACTIVE))
+                .thenReturn(List.of(active));
+        when(repo.lockActive(CO, SalesDocumentKind.FV, "SETP")).thenReturn(Optional.of(active));
+        when(repo.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        NumberingService.Assignment a = service.assignNext(CO, SalesDocumentKind.FV, "", TODAY);
+
+        assertThat(a.prefix()).isEqualTo("SETP");
+        assertThat(a.number()).isEqualTo(990000000L);
+    }
+
+    @Test
+    @DisplayName("Sin prefijo y con varias activas, pide el prefijo")
+    void blankPrefixWithSeveralActiveAsksForIt() {
+        when(repo.findByCompanyIdAndDocKindAndStatusOrderByValidFromAscRangeFromAsc(CO, SalesDocumentKind.FV, NumberingResolutionStatus.ACTIVE))
+                .thenReturn(List.of(res(1, "A", 1, 10, 1, NumberingResolutionStatus.ACTIVE), res(2, "B", 1, 10, 1, NumberingResolutionStatus.ACTIVE)));
+
+        assertThatThrownBy(() -> service.assignNext(CO, SalesDocumentKind.FV, null, TODAY))
+                .isInstanceOf(InvalidOperationException.class)
+                .hasMessageContaining("indique el prefijo");
+    }
 }

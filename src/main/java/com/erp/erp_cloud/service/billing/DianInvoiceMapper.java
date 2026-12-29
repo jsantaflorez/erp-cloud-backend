@@ -16,6 +16,7 @@ import com.erp.erp_cloud.exception.InvalidOperationException;
 import com.erp.erp_cloud.service.billing.dian.DianInvoiceData;
 import com.erp.erp_cloud.service.billing.dian.DianInvoiceXmlBuilder;
 import com.erp.erp_cloud.service.billing.dian.DianLocations;
+import com.erp.erp_cloud.service.billing.dian.NitVerificationDigit;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -75,10 +76,15 @@ public final class DianInvoiceMapper {
     }
 
     static DianInvoiceData.Party supplier(Company c, BillingSettings st) {
-        if (blank(c.getTaxId()) || blank(c.getVerificationDigit())) fail("La empresa no tiene NIT con digito de verificacion.", "BILLING_ISSUER_NIT_MISSING");
+        if (blank(c.getTaxId())) fail("La empresa no tiene NIT con digito de verificacion.", "BILLING_ISSUER_NIT_MISSING");
+        // The DV is a function of the NIT: computed when the company was created without it, checked when it has one.
+        String dv = String.valueOf(NitVerificationDigit.of(c.getTaxId()));
+        if (!blank(c.getVerificationDigit()) && !dv.equals(c.getVerificationDigit().trim())) {
+            fail("El digito de verificacion de la empresa no corresponde a su NIT.", "BILLING_ISSUER_NIT_MISSING");
+        }
         boolean iva = c.getTaxRegime() == TaxRegime.VAT_REGISTERED || c.getTaxRegime() == TaxRegime.GRAND_TAXPAYER;
         String email = blank(st.getSenderEmail()) ? c.getEmail() : st.getSenderEmail();
-        return new DianInvoiceData.Party("1", "31", digits(c.getTaxId()), c.getVerificationDigit().trim(), c.getLegalName(),
+        return new DianInvoiceData.Party("1", "31", digits(c.getTaxId()), dv, c.getLegalName(),
                 st.getTaxLevelCodes().trim(), iva ? "01" : "ZZ", iva ? "IVA" : "No aplica",
                 address(c.getAddress(), c.getCity(), "de la empresa"), email);
     }

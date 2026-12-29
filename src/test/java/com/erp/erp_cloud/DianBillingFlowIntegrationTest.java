@@ -204,7 +204,7 @@ class DianBillingFlowIntegrationTest {
         Company c = new Company();
         c.setLegalName("FE FLUJO " + s);
         c.setTaxId("8" + String.format("%08d", Math.abs(s.hashCode() % 100000000)));
-        c.setVerificationDigit("3");
+        c.setVerificationDigit(null); // the DV is computed from the NIT when missing
         c.setTaxRegime(TaxRegime.VAT_REGISTERED);
         c.setCity(armenia);
         c.setAddress("Calle 19N 30-64");

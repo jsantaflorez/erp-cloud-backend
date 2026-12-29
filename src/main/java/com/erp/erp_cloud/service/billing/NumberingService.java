@@ -39,7 +39,7 @@ public class NumberingService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Assignment assignNext(Long companyId, SalesDocumentKind kind, String prefix, LocalDate day) {
-        String pfx = prefix == null ? "" : prefix;
+        String pfx = prefix == null || prefix.isBlank() ? defaultPrefix(companyId, kind) : prefix.trim();
         NumberingResolution r = resolutions.lockActive(companyId, kind, pfx).orElse(null);
 
         if (r != null && day.isAfter(r.getValidTo())) {
@@ -69,6 +69,21 @@ public class NumberingService {
         }
         resolutions.saveAndFlush(r);
         return new Assignment(r.getId(), r.getPrefix(), number);
+    }
+
+    /**
+     * No prefix given (the usual case: one resolution per document kind): use the prefix of the only ACTIVE
+     * resolution of that kind. With several ACTIVE ones (different prefixes) the user must choose; with none, ""
+     * so the PENDING promotion can still take over.
+     */
+    private String defaultPrefix(Long companyId, SalesDocumentKind kind) {
+        List<NumberingResolution> active = resolutions.findByCompanyIdAndDocKindAndStatusOrderByValidFromAscRangeFromAsc(
+                companyId, kind, NumberingResolutionStatus.ACTIVE);
+        if (active.size() > 1) {
+            throw new InvalidOperationException("Hay varias resoluciones activas para " + kind + ": indique el prefijo.",
+                    "NUMBERING_PREFIX_REQUIRED");
+        }
+        return active.isEmpty() ? "" : active.get(0).getPrefix();
     }
 
     private void retire(NumberingResolution r, NumberingResolutionStatus status) {

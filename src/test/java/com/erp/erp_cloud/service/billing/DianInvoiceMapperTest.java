@@ -83,6 +83,18 @@ class DianInvoiceMapperTest {
     }
 
     @Test
+    @DisplayName("DV del NIT: se calcula si la empresa no lo tiene y se rechaza si no corresponde")
+    void issuerVerificationDigit() {
+        assertThat(com.erp.erp_cloud.service.billing.dian.NitVerificationDigit.of("900692653")).isEqualTo(2);
+        assertThat(com.erp.erp_cloud.service.billing.dian.NitVerificationDigit.of("800197268")).isEqualTo(4);
+        DianInvoiceMapper.Source s = source(nitCustomer(), List.of());
+        s.company().setVerificationDigit(null);
+        assertThat(DianInvoiceMapper.map(s).supplier().dv()).isEqualTo("2");
+        s.company().setVerificationDigit("5");
+        assertThatThrownBy(() -> DianInvoiceMapper.map(s)).hasMessageContaining("no corresponde");
+    }
+
+    @Test
     @DisplayName("Datos faltantes se detienen antes de firmar, con mensaje y codigo")
     void missingData() {
         DianInvoiceMapper.Source s = source(nitCustomer(), List.of());
