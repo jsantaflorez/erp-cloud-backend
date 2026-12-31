@@ -203,6 +203,11 @@ public class BillingConfigService extends TenantAwareService {
     public ResolutionView createResolution(ResolutionRequest req) {
         long companyId = currentTenantId();
         String prefix = req.prefix() == null ? "" : req.prefix().trim();
+        String number = req.resolutionNumber() == null || req.resolutionNumber().isBlank() ? null : req.resolutionNumber().trim();
+        // The DIAN authorizes the numbering of invoices only; credit/debit notes use the company's own consecutive.
+        if (number == null && req.docKind() == SalesDocumentKind.FV) {
+            fail("El numero de resolucion es obligatorio para facturas.", "BILLING_RESOLUTION_NUMBER_REQUIRED");
+        }
         if (req.rangeFrom() > req.rangeTo()) fail("El rango inicial no puede ser mayor que el final.", "BILLING_RESOLUTION_RANGE");
         if (req.validFrom().isAfter(req.validTo())) fail("La vigencia inicial no puede ser posterior a la final.", "BILLING_RESOLUTION_DATES");
         if (req.validTo().isBefore(LocalDate.now(clock))) fail("La resolucion ya esta vencida.", "BILLING_RESOLUTION_EXPIRED");
@@ -215,7 +220,7 @@ public class BillingConfigService extends TenantAwareService {
         NumberingResolution r = new NumberingResolution();
         r.setCompanyId(companyId);
         r.setDocKind(req.docKind());
-        r.setResolutionNumber(req.resolutionNumber().trim());
+        r.setResolutionNumber(number);
         r.setResolutionDate(req.resolutionDate());
         r.setPrefix(prefix);
         r.setRangeFrom(req.rangeFrom());

@@ -43,7 +43,7 @@ public final class BillingConfigDtos {
 
     public record ResolutionRequest(
             @NotNull SalesDocumentKind docKind,
-            @NotBlank @Size(max = 50) String resolutionNumber,
+            @Size(max = 50) String resolutionNumber, // obligatoria solo para facturas (FV); las notas no tienen resolucion DIAN
             LocalDate resolutionDate,
             @Size(max = 4) @Pattern(regexp = "[A-Z0-9]*", message = "Prefijo: solo letras mayusculas y numeros") String prefix,
             @NotNull @Positive Long rangeFrom,
