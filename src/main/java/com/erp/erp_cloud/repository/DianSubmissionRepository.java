@@ -17,4 +17,9 @@ public interface DianSubmissionRepository extends JpaRepository<DianSubmission, 
 
     @Query("SELECT COALESCE(MAX(s.attempt), 0) FROM DianSubmission s WHERE s.companyId = :companyId AND s.documentId = :documentId")
     int maxAttempt(@Param("companyId") Long companyId, @Param("documentId") Long documentId);
+
+    /** Documents of the company that were sent with the given operation (e.g. the habilitacion test set). */
+    @Query("SELECT DISTINCT s.documentId FROM DianSubmission s WHERE s.companyId = :companyId AND s.operation = :operation")
+    List<Long> documentIdsWithOperation(@Param("companyId") Long companyId,
+                                        @Param("operation") com.erp.erp_cloud.enums.DianOperation operation);
 }

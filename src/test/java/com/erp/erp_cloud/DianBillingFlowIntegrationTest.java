@@ -12,6 +12,8 @@ import com.erp.erp_cloud.exception.InvalidOperationException;
 import com.erp.erp_cloud.repository.SalesDocumentRepository;
 import com.erp.erp_cloud.security.context.TenantContext;
 import com.erp.erp_cloud.service.billing.DianBillingService;
+import com.erp.erp_cloud.service.billing.TestSetService;
+import com.erp.erp_cloud.dto.billing.TestSetDtos;
 import com.erp.erp_cloud.service.billing.dian.DianXmlSigner;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.persistence.EntityManager;
@@ -115,6 +117,7 @@ class DianBillingFlowIntegrationTest {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DianBillingService billing;
+    @Autowired private TestSetService testSet;
     @Autowired private SalesDocumentRepository documents;
     @PersistenceContext private EntityManager em;
 
@@ -193,6 +196,44 @@ class DianBillingFlowIntegrationTest {
         assertThatThrownBy(() -> billing.sign(a[1])).isInstanceOf(InvalidOperationException.class).hasMessageContaining("no encontrado");
         assertThatThrownBy(() -> billing.send(a[1])).hasMessageContaining("no encontrado");
         assertThatThrownBy(() -> billing.submissions(a[1])).hasMessageContaining("no encontrado");
+    }
+
+    @Test
+    @DisplayName("Set de pruebas: crea, emite, firma y envia una factura; el resumen la cuenta y al consultar queda aceptada")
+    void testSetAssistant() throws Exception {
+        long[] ids = setUpCompanyWithInvoice();
+        long company = ids[0];
+        TenantContext.setCurrentTenant(company);
+        long customer = documents.findById(ids[1]).orElseThrow().getCustomerId();
+
+        TestSetDtos.DocumentRow row = testSet.createAndSend(new TestSetDtos.InvoiceRequest(customer, null, null, new java.math.BigDecimal("50000")));
+        assertThat(row.number()).isEqualTo("SETP990000011");
+        assertThat(row.status()).isEqualTo(SalesDocumentStatus.SENT);
+        assertThat(row.lastOutcome()).isEqualTo(DianOutcome.IN_PROCESS);
+        SalesDocument doc = documents.findById(row.id()).orElseThrow();
+        assertThat(doc.getNotes()).contains("Set de pruebas");
+        assertThat(doc.getPayableAmount()).isEqualByComparingTo("50000");
+
+        TestSetDtos.Summary before = testSet.summary();
+        assertThat(before.available()).isTrue();
+        assertThat(before.total()).isEqualTo(1);
+        assertThat(before.inProcess()).isEqualTo(1);
+
+        statusCufe.set(doc.getCufeCude());
+        TestSetDtos.Summary after = testSet.refresh(List.of(row.id()));
+        assertThat(after.accepted()).isEqualTo(1);
+        assertThat(after.inProcess()).isZero();
+        assertThat(after.setAccepted()).isFalse();
+
+        assertThatThrownBy(() -> testSet.refresh(List.of(1L, 2L, 3L, 4L, 5L, 6L))).hasMessageContaining("maximo 5");
+        assertThatThrownBy(() -> testSet.createAndSend(new TestSetDtos.InvoiceRequest(customer, null, null, java.math.BigDecimal.ZERO)))
+                .hasMessageContaining("mayor que cero");
+
+        jdbc.update("UPDATE billing_settings SET test_set_id = NULL WHERE company_id = ?", company);
+        em.clear();
+        assertThat(testSet.summary().available()).isFalse();
+        assertThatThrownBy(() -> testSet.createAndSend(new TestSetDtos.InvoiceRequest(customer, null, null, java.math.BigDecimal.TEN)))
+                .hasMessageContaining("solo esta disponible");
     }
 
     // ------------------------------------------------------------------ fixtures
