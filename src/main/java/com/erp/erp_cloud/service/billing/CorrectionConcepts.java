@@ -7,7 +7,8 @@ import java.util.Map;
 
 /**
  * Concepto de correccion of the credit and debit notes (Anexo 1.9, tables 13.2.7.4 and 13.2.7.5; cbc:ResponseCode of
- * cac:DiscrepancyResponse).
+ * cac:DiscrepancyResponse). The description goes in cbc:Description and must be the text of the list, accents
+ * included: the DIAN notifies CBF04 otherwise (2026-12-31, NC1 de SIEWIN).
  */
 public final class CorrectionConcepts {
 
@@ -17,8 +18,8 @@ public final class CorrectionConcepts {
     private static final Map<String, String> DEBIT = new LinkedHashMap<>();
 
     static {
-        CREDIT.put("1", "Devolucion parcial de los bienes y/o no aceptacion parcial del servicio");
-        CREDIT.put(NC_ANNULMENT, "Anulacion de factura electronica");
+        CREDIT.put("1", "Devoluci\u00f3n parcial de los bienes y/o no aceptaci\u00f3n parcial del servicio");
+        CREDIT.put(NC_ANNULMENT, "Anulaci\u00f3n de factura electr\u00f3nica");
         CREDIT.put("3", "Rebaja o descuento parcial o total");
         CREDIT.put("4", "Ajuste de precio");
         CREDIT.put("5", "Descuento comercial por pronto pago");
