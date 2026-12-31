@@ -40,11 +40,22 @@ public final class DianInvoiceMapper {
                          Map<Long, List<SalesDocumentLineTax>> taxesByLine, Map<Long, String> productCodes,
                          Company company, BillingSettings settings, NumberingResolution resolution,
                          ThirdParty customer, List<String> customerTaxLevelCodes,
-                         String softwarePin, String technicalKey) {}
+                         String softwarePin, String technicalKey, SalesDocument referenced) {
+
+        /** Invoice (no referenced document). */
+        public Source(SalesDocument document, List<SalesDocumentLine> lines,
+                      Map<Long, List<SalesDocumentLineTax>> taxesByLine, Map<Long, String> productCodes,
+                      Company company, BillingSettings settings, NumberingResolution resolution,
+                      ThirdParty customer, List<String> customerTaxLevelCodes, String softwarePin, String technicalKey) {
+            this(document, lines, taxesByLine, productCodes, company, settings, resolution, customer,
+                    customerTaxLevelCodes, softwarePin, technicalKey, null);
+        }
+    }
 
     public static DianInvoiceData map(Source s) {
         SalesDocument d = s.document();
-        if (d.getKind() != SalesDocumentKind.FV) fail("Por ahora solo se envian facturas de venta.", "BILLING_KIND_NOT_SUPPORTED");
+        if (d.getKind() == SalesDocumentKind.DS) fail("El documento soporte aun no se envia.", "BILLING_KIND_NOT_SUPPORTED");
+        boolean note = d.getKind() == SalesDocumentKind.NC || d.getKind() == SalesDocumentKind.ND;
         if (d.getStatus() == SalesDocumentStatus.DRAFT || d.getNumber() == null) fail("El documento no ha sido emitido.", "BILLING_NOT_ISSUED");
         BillingSettings st = s.settings();
         if (blank(st.getSoftwareId())) fail("Falta el identificador del software (Software ID).", "BILLING_SOFTWARE_ID_MISSING");
@@ -65,14 +76,30 @@ public final class DianInvoiceMapper {
         }
         if (lines.isEmpty()) fail("La factura no tiene lineas.", "BILLING_NO_LINES");
 
+        DianInvoiceData.Resolution resolution = null;
+        DianInvoiceData.Reference reference = null;
+        if (note) {
+            SalesDocument f = s.referenced();
+            if (f == null || f.getNumber() == null || blank(f.getCufeCude()) || f.getIssueAt() == null) {
+                fail("La nota no tiene una factura de referencia validada.", "BILLING_REFERENCE_MISSING");
+            }
+            if (!CorrectionConcepts.isValid(d.getKind(), d.getCorrectionConceptCode())) {
+                fail("La nota no tiene un concepto de correccion valido.", "BILLING_CORRECTION_CONCEPT_MISSING");
+            }
+            String concept = d.getCorrectionConceptCode().trim();
+            reference = new DianInvoiceData.Reference((f.getPrefix() == null ? "" : f.getPrefix()) + f.getNumber(),
+                    f.getCufeCude(), f.getIssueAt().toLocalDate(), concept, CorrectionConcepts.label(d.getKind(), concept));
+        } else {
+            resolution = new DianInvoiceData.Resolution(r.getResolutionNumber(), r.getValidFrom(), r.getValidTo(), r.getRangeFrom(), r.getRangeTo());
+        }
+
         return new DianInvoiceData(st.getEnvironment() == BillingEnvironment.PRODUCCION, st.getSoftwareId(),
-                s.softwarePin(), s.technicalKey(),
-                new DianInvoiceData.Resolution(r.getResolutionNumber(), r.getValidFrom(), r.getValidTo(), r.getRangeFrom(), r.getRangeTo()),
+                s.softwarePin(), note ? null : s.technicalKey(), resolution,
                 d.getPrefix() == null ? "" : d.getPrefix(), d.getNumber(),
                 d.getIssueAt().toLocalDate(), d.getIssueAt().toLocalTime().withNano(0), d.getDueDate(),
                 d.getPaymentForm(), d.getPaymentMeansCode(), d.getCurrency(), d.getNotes(),
                 supplier(s.company(), st), customer(s.customer(), s.customerTaxLevelCodes()), lines,
-                d.getLineExtensionAmount(), d.getTaxExclusiveAmount(), d.getPayableAmount());
+                d.getLineExtensionAmount(), d.getTaxExclusiveAmount(), d.getPayableAmount(), d.getKind(), reference);
     }
 
     static DianInvoiceData.Party supplier(Company c, BillingSettings st) {

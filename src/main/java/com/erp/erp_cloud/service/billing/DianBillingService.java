@@ -17,6 +17,7 @@ import com.erp.erp_cloud.enums.BillingChannel;
 import com.erp.erp_cloud.enums.BillingEnvironment;
 import com.erp.erp_cloud.enums.DianOperation;
 import com.erp.erp_cloud.enums.DianOutcome;
+import com.erp.erp_cloud.enums.SalesDocumentKind;
 import com.erp.erp_cloud.enums.SalesDocumentStatus;
 import com.erp.erp_cloud.exception.InvalidOperationException;
 import com.erp.erp_cloud.repository.BillingCertificateRepository;
@@ -131,9 +132,19 @@ public class DianBillingService extends TenantAwareService {
             List<String> levels = respIds.isEmpty() ? List.of()
                     : responsibilities.findAllById(respIds).stream().map(FiscalResponsibility::getCode).sorted().toList();
 
+            // Notes: the CUDE uses the software PIN (no technical key) and refers to an invoice the DIAN accepted.
+            boolean invoice = doc.getKind() == SalesDocumentKind.FV;
+            SalesDocument referenced = null;
+            if (!invoice) {
+                referenced = doc.getReferencedDocumentId() == null ? null
+                        : documents.findByIdAndCompanyId(doc.getReferencedDocumentId(), companyId).orElse(null);
+                if (referenced == null || referenced.getStatus() != SalesDocumentStatus.ACCEPTED) {
+                    throw new InvalidOperationException("La factura de referencia no esta aceptada por la DIAN.", "SALES_REFERENCE_NOT_ACCEPTED");
+                }
+            }
             var data = DianInvoiceMapper.map(new DianInvoiceMapper.Source(doc, docLines, taxesByLine, productCodes,
                     company, settings, resolution, customer, levels, credentials.softwarePin(),
-                    credentials.technicalKey(resolution)));
+                    invoice ? credentials.technicalKey(resolution) : null, referenced));
             DianInvoiceXmlBuilder.Result built = DianInvoiceXmlBuilder.build(data);
             DianSigningCredential cred = credentials.activeCredential();
             String signed = DianXmlSigner.sign(built.xml(), cred, OffsetDateTime.now(clock));

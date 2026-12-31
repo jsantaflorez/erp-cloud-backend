@@ -104,6 +104,46 @@ class SalesDocumentIssueIntegrationTest {
         assertThat(active).isEqualTo(1);
     }
 
+    private SalesDocument note(SalesDocumentKind kind, Long invoiceId, String concept, String amount) {
+        return service.saveDraft(new SalesDraftRequest(null, kind, customerId, "1", "10", null, null, invoiceId, concept,
+                List.of(new SalesDraftRequest.Line(null, "Ajuste", null, BigDecimal.ONE, new BigDecimal(amount), null, null, List.of())),
+                List.of()));
+    }
+
+    @Test
+    @DisplayName("Notas: exigen factura aceptada y concepto; tope del saldo; anulacion por el saldo completo; numeracion NC")
+    void notesRules() {
+        jdbc.update("""
+                INSERT INTO numbering_resolutions (company_id, doc_kind, prefix, range_from, range_to, next_no,
+                                                   valid_from, valid_to, status, created_at)
+                VALUES (?, 'NC', 'NC', 1, 1000, 1, '2020-01-01', '2099-12-31', 'ACTIVE', NOW(6))
+                """, companyId);
+        SalesDocument invoice = service.issue(draft().getId(), "ZT"); // 50.000
+        assertThatThrownBy(() -> note(SalesDocumentKind.NC, invoice.getId(), "1", "10000"))
+                .hasMessageContaining("no esta aceptada");
+        jdbc.update("UPDATE sales_documents SET status = 'ACCEPTED', cufe_cude = 'cufe-x' WHERE id = ?", invoice.getId());
+        em.clear();
+
+        assertThatThrownBy(() -> note(SalesDocumentKind.NC, null, "1", "10000")).hasMessageContaining("debe referenciar");
+        assertThatThrownBy(() -> note(SalesDocumentKind.NC, invoice.getId(), "9", "10000")).hasMessageContaining("concepto");
+        assertThatThrownBy(() -> note(SalesDocumentKind.NC, invoice.getId(), "1", "60000")).hasMessageContaining("supera el saldo");
+        assertThatThrownBy(() -> note(SalesDocumentKind.NC, invoice.getId(), "2", "20000")).hasMessageContaining("saldo completo");
+
+        SalesDocument first = service.issue(note(SalesDocumentKind.NC, invoice.getId(), "1", "20000").getId(), "");
+        assertThat(first.getPrefix()).isEqualTo("NC");
+        assertThat(first.getNumber()).isEqualTo(1L);
+        assertThat(first.getCorrectionConceptCode()).isEqualTo("1");
+        // Remaining balance 30.000: a second note of 40.000 is too much; an annulment must be exactly 30.000.
+        assertThatThrownBy(() -> note(SalesDocumentKind.NC, invoice.getId(), "4", "40000")).hasMessageContaining("30000");
+        SalesDocument annul = service.issue(note(SalesDocumentKind.NC, invoice.getId(), "2", "30000").getId(), "");
+        assertThat(annul.getNumber()).isEqualTo(2L);
+
+        assertThatThrownBy(() -> service.saveDraft(new SalesDraftRequest(null, SalesDocumentKind.ND, customerId, "1", "10", null, null,
+                invoice.getId(), "1", List.of(new SalesDraftRequest.Line(null, "Intereses", null, BigDecimal.ONE,
+                new BigDecimal("5000"), new BigDecimal("100"), null, List.of())), List.of())))
+                .hasMessageContaining("descuento");
+    }
+
     @Test
     @DisplayName("Un documento emitido no se puede volver a emitir ni modificar")
     void issuedIsFrozen() {

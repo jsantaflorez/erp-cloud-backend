@@ -15,6 +15,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DianInvoiceXmlBuilderTest {
 
@@ -115,7 +116,81 @@ class DianInvoiceXmlBuilderTest {
         assertThat(text(line, CBC, "InvoicedQuantity")).isEqualTo("2.000000");
     }
 
+    @Test
+    @DisplayName("CUDE: arma la misma cadena del ejemplo de nota debito del Anexo 1.9 (seccion 11.4.5)")
+    void cude_buildsAnnexDebitNoteString() {
+        String cude = DianInvoiceXmlBuilder.cufe("ND1001", "2019-01-18", "10:58:00-05:00",
+                new BigDecimal("30000.00"), BigDecimal.ZERO, new BigDecimal("2400.00"), BigDecimal.ZERO,
+                new BigDecimal("32400.00"), "900197264", "10254102", "10201", "2");
+        // Cadena concatenada tal como la publica el anexo (el hash impreso en el ejemplo no se pudo confirmar).
+        assertThat(cude).isEqualTo(DianInvoiceXmlBuilder.sha384(
+                "ND10012019-01-1810:58:00-05:0030000.00010.00042400.00030.0032400.0090019726410254102102012"));
+    }
+
+    @Test
+    @DisplayName("Nota credito: raiz CreditNote, tipo 20/91, CUDE con el PIN, referencia a la factura y sin InvoiceControl")
+    void creditNote() throws Exception {
+        DianInvoiceData d = note(com.erp.erp_cloud.enums.SalesDocumentKind.NC, List.of(
+                line(1, "100000", "1", BigDecimal.ZERO, List.of(tax("01", "IVA", "19", "100000", "19000")))));
+        DianInvoiceXmlBuilder.Result r = DianInvoiceXmlBuilder.build(d);
+        Document doc = parse(r.xml());
+        Element root = doc.getDocumentElement();
+        assertThat(root.getLocalName()).isEqualTo("CreditNote");
+        assertThat(root.getNamespaceURI()).isEqualTo("urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2");
+        assertThat(text(root, CBC, "CustomizationID")).isEqualTo("20");
+        assertThat(text(root, CBC, "ProfileID")).isEqualTo("DIAN 2.1: Nota Cr\u00e9dito de Factura Electr\u00f3nica de Venta");
+        assertThat(text(root, CBC, "CreditNoteTypeCode")).isEqualTo("91");
+        assertThat(first(root, CBC, "UUID").getAttribute("schemeName")).isEqualTo("CUDE-SHA384");
+        assertThat(root.getElementsByTagNameNS(STS, "InvoiceControl").getLength()).isZero();
+        assertThat(root.getElementsByTagNameNS(CBC, "InvoiceTypeCode").getLength()).isZero();
+
+        String expected = DianInvoiceXmlBuilder.cufe("NC1", "2026-12-26", "10:15:00-05:00",
+                new BigDecimal("100000"), new BigDecimal("19000"), BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("119000"), "900692653", "800123456", "pin-1", "2");
+        assertThat(r.cufe()).isEqualTo(expected);
+        assertThat(r.qrText()).contains("CUDE=" + expected);
+
+        Element discrepancy = first(root, CAC, "DiscrepancyResponse");
+        assertThat(text(discrepancy, CBC, "ReferenceID")).isEqualTo("SETP990000010");
+        assertThat(text(discrepancy, CBC, "ResponseCode")).isEqualTo("2");
+        Element ref = first(first(root, CAC, "BillingReference"), CAC, "InvoiceDocumentReference");
+        assertThat(text(ref, CBC, "ID")).isEqualTo("SETP990000010");
+        assertThat(first(ref, CBC, "UUID").getAttribute("schemeName")).isEqualTo("CUFE-SHA384");
+        assertThat(text(ref, CBC, "UUID")).isEqualTo("cufe-de-la-factura");
+        assertThat(text(ref, CBC, "IssueDate")).isEqualTo("2026-12-20");
+        assertThat(text(first(root, CAC, "CreditNoteLine"), CBC, "CreditedQuantity")).isEqualTo("1.000000");
+        assertThat(root.getElementsByTagNameNS(CAC, "LegalMonetaryTotal").getLength()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Nota debito: raiz DebitNote, tipo 30, RequestedMonetaryTotal y DebitedQuantity; sin descuentos de linea")
+    void debitNote() throws Exception {
+        DianInvoiceData d = note(com.erp.erp_cloud.enums.SalesDocumentKind.ND, List.of(
+                line(1, "30000", "1", BigDecimal.ZERO, List.of())));
+        Document doc = parse(DianInvoiceXmlBuilder.build(d).xml());
+        Element root = doc.getDocumentElement();
+        assertThat(root.getLocalName()).isEqualTo("DebitNote");
+        assertThat(text(root, CBC, "CustomizationID")).isEqualTo("30");
+        assertThat(root.getElementsByTagNameNS(CBC, "CreditNoteTypeCode").getLength()).isZero();
+        assertThat(text(first(root, CAC, "RequestedMonetaryTotal"), CBC, "PayableAmount")).isEqualTo("30000.00");
+        assertThat(root.getElementsByTagNameNS(CAC, "LegalMonetaryTotal").getLength()).isZero();
+        assertThat(text(first(root, CAC, "DebitNoteLine"), CBC, "DebitedQuantity")).isEqualTo("1.000000");
+
+        DianInvoiceData withDiscount = note(com.erp.erp_cloud.enums.SalesDocumentKind.ND, List.of(
+                line(1, "30000", "1", new BigDecimal("1000"), List.of())));
+        assertThatThrownBy(() -> DianInvoiceXmlBuilder.build(withDiscount)).hasMessageContaining("descuentos");
+    }
+
     // ------------------------------------------------------------------ fixtures
+
+    static DianInvoiceData note(com.erp.erp_cloud.enums.SalesDocumentKind kind, List<DianInvoiceData.Line> lines) {
+        DianInvoiceData f = data(nitCustomer(), lines);
+        return new DianInvoiceData(false, "soft-id", "pin-1", null, null, kind.name(), 1L, f.issueDate(), f.issueTime(),
+                null, "1", "10", "COP", null, f.supplier(), f.customer(), lines, f.lineExtensionAmount(),
+                f.taxExclusiveAmount(), f.payableAmount(), kind,
+                new DianInvoiceData.Reference("SETP990000010", "cufe-de-la-factura", LocalDate.of(2026, 12, 20), "2",
+                        "Anulacion de factura electronica"));
+    }
 
     static DianInvoiceData data(DianInvoiceData.Party customer, List<DianInvoiceData.Line> lines) {
         BigDecimal lineExt = lines.stream().map(DianInvoiceData.Line::lineExtensionAmount).reduce(BigDecimal.ZERO, BigDecimal::add);

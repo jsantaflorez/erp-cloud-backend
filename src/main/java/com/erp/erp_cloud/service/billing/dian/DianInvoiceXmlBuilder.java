@@ -45,10 +45,11 @@ public final class DianInvoiceXmlBuilder {
         String fec = d.issueDate().toString();
         String hor = d.issueTime().format(TIME) + OFFSET;
         Map<String, BigDecimal> byCode = taxTotalsByCode(d.lines());
+        // CUFE (invoice) uses the technical key of the resolution; CUDE (credit/debit note) the software PIN (11.4).
         String cufe = cufe(numFac, fec, hor, d.lineExtensionAmount(),
                 byCode.getOrDefault("01", BigDecimal.ZERO), byCode.getOrDefault("04", BigDecimal.ZERO),
                 byCode.getOrDefault("03", BigDecimal.ZERO), d.payableAmount(), d.supplier().docNumber(),
-                d.customer().docNumber(), d.technicalKey(), d.production() ? "1" : "2");
+                d.customer().docNumber(), d.isNote() ? d.softwarePin() : d.technicalKey(), d.production() ? "1" : "2");
         String ssc = sha384(d.softwareId() + d.softwarePin() + numFac);
         BigDecimal iva = byCode.getOrDefault("01", BigDecimal.ZERO);
         BigDecimal others = sum(byCode.values()).subtract(iva);
@@ -56,7 +57,7 @@ public final class DianInvoiceXmlBuilder {
                 + "\nNitFac=" + d.supplier().docNumber() + "\nDocAdq=" + d.customer().docNumber()
                 + "\nValFac=" + amt(d.lineExtensionAmount()) + "\nValIva=" + amt(iva)
                 + "\nValOtroIm=" + amt(others) + "\nValTolFac=" + amt(d.payableAmount())
-                + "\nCUFE=" + cufe + "\nQRCode=" + (d.production() ? QR_URL_PROD : QR_URL_HAB) + cufe;
+                + (d.isNote() ? "\nCUDE=" : "\nCUFE=") + cufe + "\nQRCode=" + (d.production() ? QR_URL_PROD : QR_URL_HAB) + cufe;
         return new Result(xml(d, numFac, fec, hor, cufe, ssc, qr), cufe, ssc, qr);
     }
 
@@ -73,13 +74,42 @@ public final class DianInvoiceXmlBuilder {
 
     // ------------------------------------------------------------------ XML
 
+    /** Root element, CustomizationID and ProfileID of each kind (Anexo 1.9: 6.1, 6.2, 6.3 and 13.2.5). */
+    private static String root(DianInvoiceData d) {
+        return switch (d.kind()) {
+            case NC -> "CreditNote";
+            case ND -> "DebitNote";
+            default -> "Invoice";
+        };
+    }
+
+    private static String customizationId(DianInvoiceData d) {
+        return switch (d.kind()) {
+            case NC -> "20"; // nota credito que referencia una factura electronica
+            case ND -> "30"; // nota debito que referencia una factura electronica
+            default -> "10";
+        };
+    }
+
+    private static String profileId(DianInvoiceData d) {
+        return switch (d.kind()) {
+            case NC -> "DIAN 2.1: Nota Cr\u00e9dito de Factura Electr\u00f3nica de Venta";
+            case ND -> "DIAN 2.1: Nota D\u00e9bito de Factura Electr\u00f3nica de Venta";
+            default -> "DIAN 2.1: Factura Electr\u00f3nica de Venta";
+        };
+    }
+
     private static String xml(DianInvoiceData d, String numFac, String fec, String hor, String cufe, String ssc, String qr) {
         DianInvoiceData.Party s = d.supplier();
         DianInvoiceData.Resolution r = d.resolution();
+        boolean note = d.isNote();
+        if (note && d.reference() == null) throw new IllegalArgumentException("Una nota debe referenciar una factura");
+        if (!note && r == null) throw new IllegalArgumentException("Una factura necesita su resolucion de numeracion");
+        String root = root(d);
         String cur = esc(d.currency());
         StringBuilder x = new StringBuilder(8192);
         x.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>")
-         .append("<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"")
+         .append("<").append(root).append(" xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:").append(root).append("-2\"")
          .append(" xmlns:cac=\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"")
          .append(" xmlns:cbc=\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"")
          .append(" xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"")
@@ -87,17 +117,20 @@ public final class DianInvoiceXmlBuilder {
          .append(" xmlns:sts=\"dian:gov:co:facturaelectronica:Structures-2-1\"")
          .append(" xmlns:xades=\"http://uri.etsi.org/01903/v1.3.2#\" xmlns:xades141=\"http://uri.etsi.org/01903/v1.4.1#\"")
          .append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"")
-         .append(" xsi:schemaLocation=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2     http://docs.oasis-open.org/ubl/os-UBL-2.1/xsd/maindoc/UBL-Invoice-2.1.xsd\">")
-         // DIAN extension
-         .append("<ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent><sts:DianExtensions>")
-         .append("<sts:InvoiceControl><sts:InvoiceAuthorization>").append(esc(r.number())).append("</sts:InvoiceAuthorization>")
-         .append("<sts:AuthorizationPeriod><cbc:StartDate>").append(r.validFrom()).append("</cbc:StartDate><cbc:EndDate>")
-         .append(r.validTo()).append("</cbc:EndDate></sts:AuthorizationPeriod>")
-         .append("<sts:AuthorizedInvoices>");
-        if (!d.prefix().isEmpty()) x.append("<sts:Prefix>").append(esc(d.prefix())).append("</sts:Prefix>");
-        x.append("<sts:From>").append(r.rangeFrom()).append("</sts:From><sts:To>").append(r.rangeTo())
-         .append("</sts:To></sts:AuthorizedInvoices></sts:InvoiceControl>")
-         .append("<sts:InvoiceSource><cbc:IdentificationCode listAgencyID=\"6\" listAgencyName=\"United Nations Economic Commission for Europe\"")
+         .append(" xsi:schemaLocation=\"urn:oasis:names:specification:ubl:schema:xsd:").append(root)
+         .append("-2     http://docs.oasis-open.org/ubl/os-UBL-2.1/xsd/maindoc/UBL-").append(root).append("-2.1.xsd\">")
+         // DIAN extension (the notes carry no numbering resolution: no sts:InvoiceControl)
+         .append("<ext:UBLExtensions><ext:UBLExtension><ext:ExtensionContent><sts:DianExtensions>");
+        if (!note) {
+            x.append("<sts:InvoiceControl><sts:InvoiceAuthorization>").append(esc(r.number())).append("</sts:InvoiceAuthorization>")
+             .append("<sts:AuthorizationPeriod><cbc:StartDate>").append(r.validFrom()).append("</cbc:StartDate><cbc:EndDate>")
+             .append(r.validTo()).append("</cbc:EndDate></sts:AuthorizationPeriod>")
+             .append("<sts:AuthorizedInvoices>");
+            if (!d.prefix().isEmpty()) x.append("<sts:Prefix>").append(esc(d.prefix())).append("</sts:Prefix>");
+            x.append("<sts:From>").append(r.rangeFrom()).append("</sts:From><sts:To>").append(r.rangeTo())
+             .append("</sts:To></sts:AuthorizedInvoices></sts:InvoiceControl>");
+        }
+        x.append("<sts:InvoiceSource><cbc:IdentificationCode listAgencyID=\"6\" listAgencyName=\"United Nations Economic Commission for Europe\"")
          .append(" listSchemeURI=\"urn:oasis:names:specification:ubl:codelist:gc:CountryIdentificationCode-2.1\">CO</cbc:IdentificationCode></sts:InvoiceSource>")
          .append("<sts:SoftwareProvider><sts:ProviderID ").append(AGENCY).append(" schemeID=\"").append(esc(s.dv()))
          .append("\" schemeName=\"31\">").append(esc(s.docNumber())).append("</sts:ProviderID>")
@@ -109,19 +142,32 @@ public final class DianInvoiceXmlBuilder {
          .append("</sts:DianExtensions></ext:ExtensionContent></ext:UBLExtension>")
          .append("<ext:UBLExtension><ext:ExtensionContent/></ext:UBLExtension></ext:UBLExtensions>")
          // header
-         .append("<cbc:UBLVersionID>UBL 2.1</cbc:UBLVersionID><cbc:CustomizationID>10</cbc:CustomizationID>")
-         .append("<cbc:ProfileID>DIAN 2.1: Factura Electr\u00f3nica de Venta</cbc:ProfileID>")
+         .append("<cbc:UBLVersionID>UBL 2.1</cbc:UBLVersionID><cbc:CustomizationID>").append(customizationId(d)).append("</cbc:CustomizationID>")
+         .append("<cbc:ProfileID>").append(profileId(d)).append("</cbc:ProfileID>")
          .append("<cbc:ProfileExecutionID>").append(d.production() ? "1" : "2").append("</cbc:ProfileExecutionID>")
          .append("<cbc:ID>").append(esc(numFac)).append("</cbc:ID>")
-         .append("<cbc:UUID schemeID=\"").append(d.production() ? "1" : "2").append("\" schemeName=\"CUFE-SHA384\">").append(cufe).append("</cbc:UUID>")
+         .append("<cbc:UUID schemeID=\"").append(d.production() ? "1" : "2").append("\" schemeName=\"").append(note ? "CUDE-SHA384" : "CUFE-SHA384").append("\">").append(cufe).append("</cbc:UUID>")
          .append("<cbc:IssueDate>").append(fec).append("</cbc:IssueDate><cbc:IssueTime>").append(hor).append("</cbc:IssueTime>");
-        if (d.dueDate() != null) x.append("<cbc:DueDate>").append(d.dueDate()).append("</cbc:DueDate>");
-        x.append("<cbc:InvoiceTypeCode>01</cbc:InvoiceTypeCode>");
+        if (!note) {
+            if (d.dueDate() != null) x.append("<cbc:DueDate>").append(d.dueDate()).append("</cbc:DueDate>");
+            x.append("<cbc:InvoiceTypeCode>01</cbc:InvoiceTypeCode>");
+        } else if (d.kind() == com.erp.erp_cloud.enums.SalesDocumentKind.NC) {
+            x.append("<cbc:CreditNoteTypeCode>91</cbc:CreditNoteTypeCode>");
+        }
         if (d.note() != null && !d.note().isBlank()) x.append("<cbc:Note>").append(esc(d.note())).append("</cbc:Note>");
         x.append("<cbc:DocumentCurrencyCode listAgencyID=\"6\" listAgencyName=\"United Nations Economic Commission for Europe\" listID=\"ISO 4217 Alpha\">")
          .append(cur).append("</cbc:DocumentCurrencyCode>")
-         .append("<cbc:LineCountNumeric>").append(d.lines().size()).append("</cbc:LineCountNumeric>")
-         .append(supplier(s, d.prefix()))
+         .append("<cbc:LineCountNumeric>").append(d.lines().size()).append("</cbc:LineCountNumeric>");
+        if (note) {
+            DianInvoiceData.Reference ref = d.reference();
+            x.append("<cac:DiscrepancyResponse><cbc:ReferenceID>").append(esc(ref.number())).append("</cbc:ReferenceID>")
+             .append("<cbc:ResponseCode>").append(esc(ref.conceptCode())).append("</cbc:ResponseCode>")
+             .append("<cbc:Description>").append(esc(ref.description())).append("</cbc:Description></cac:DiscrepancyResponse>")
+             .append("<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>").append(esc(ref.number())).append("</cbc:ID>")
+             .append("<cbc:UUID schemeName=\"CUFE-SHA384\">").append(esc(ref.cufe())).append("</cbc:UUID>")
+             .append("<cbc:IssueDate>").append(ref.issueDate()).append("</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>");
+        }
+        x.append(supplier(s, d.prefix()))
          .append(customer(d.customer()))
          .append("<cac:PaymentMeans><cbc:ID>").append(esc(d.paymentForm())).append("</cbc:ID><cbc:PaymentMeansCode>")
          .append(esc(d.paymentMeansCode())).append("</cbc:PaymentMeansCode>");
@@ -129,14 +175,16 @@ public final class DianInvoiceXmlBuilder {
         x.append("</cac:PaymentMeans>");
         x.append(taxTotals(allTaxes(d.lines()), cur));
         BigDecimal taxTotal = sum(taxTotalsByCode(d.lines()).values());
-        x.append("<cac:LegalMonetaryTotal>")
+        // The debit note reports its totals in cac:RequestedMonetaryTotal (6.3).
+        String totals = d.kind() == com.erp.erp_cloud.enums.SalesDocumentKind.ND ? "RequestedMonetaryTotal" : "LegalMonetaryTotal";
+        x.append("<cac:").append(totals).append(">")
          .append("<cbc:LineExtensionAmount currencyID=\"").append(cur).append("\">").append(amt(d.lineExtensionAmount())).append("</cbc:LineExtensionAmount>")
          .append("<cbc:TaxExclusiveAmount currencyID=\"").append(cur).append("\">").append(amt(d.taxExclusiveAmount())).append("</cbc:TaxExclusiveAmount>")
          .append("<cbc:TaxInclusiveAmount currencyID=\"").append(cur).append("\">").append(amt(d.lineExtensionAmount().add(taxTotal))).append("</cbc:TaxInclusiveAmount>")
          .append("<cbc:PayableAmount currencyID=\"").append(cur).append("\">").append(amt(d.payableAmount())).append("</cbc:PayableAmount>")
-         .append("</cac:LegalMonetaryTotal>");
-        for (DianInvoiceData.Line l : d.lines()) x.append(line(l, cur));
-        return x.append("</Invoice>").toString();
+         .append("</cac:").append(totals).append(">");
+        for (DianInvoiceData.Line l : d.lines()) x.append(line(l, cur, d.kind()));
+        return x.append("</").append(root).append(">").toString();
     }
 
     private static String supplier(DianInvoiceData.Party p, String prefix) {
@@ -202,11 +250,26 @@ public final class DianInvoiceXmlBuilder {
                 + "<cbc:Name languageID=\"es\">" + esc(a.countryName()) + "</cbc:Name></cac:Country>";
     }
 
-    private static String line(DianInvoiceData.Line l, String cur) {
-        StringBuilder x = new StringBuilder("<cac:InvoiceLine><cbc:ID>").append(l.lineNo()).append("</cbc:ID>")
-                .append("<cbc:InvoicedQuantity unitCode=\"").append(esc(l.unitCode())).append("\">").append(qty(l.quantity())).append("</cbc:InvoicedQuantity>")
+    private static String line(DianInvoiceData.Line l, String cur, com.erp.erp_cloud.enums.SalesDocumentKind kind) {
+        String tag = switch (kind) {
+            case NC -> "CreditNoteLine";
+            case ND -> "DebitNoteLine";
+            default -> "InvoiceLine";
+        };
+        String qtyTag = switch (kind) {
+            case NC -> "CreditedQuantity";
+            case ND -> "DebitedQuantity";
+            default -> "InvoicedQuantity";
+        };
+        boolean discount = l.discountAmount() != null && l.discountAmount().signum() > 0;
+        if (discount && kind != com.erp.erp_cloud.enums.SalesDocumentKind.FV) {
+            // In the note lines the schema puts the allowance after the taxes; ZORU does not use line discounts in notes.
+            throw new IllegalArgumentException("Las notas no llevan descuentos por linea");
+        }
+        StringBuilder x = new StringBuilder("<cac:").append(tag).append("><cbc:ID>").append(l.lineNo()).append("</cbc:ID>")
+                .append("<cbc:").append(qtyTag).append(" unitCode=\"").append(esc(l.unitCode())).append("\">").append(qty(l.quantity())).append("</cbc:").append(qtyTag).append(">")
                 .append("<cbc:LineExtensionAmount currencyID=\"").append(cur).append("\">").append(amt(l.lineExtensionAmount())).append("</cbc:LineExtensionAmount>");
-        if (l.discountAmount() != null && l.discountAmount().signum() > 0) {
+        if (discount) {
             BigDecimal gross = l.lineExtensionAmount().add(l.discountAmount());
             BigDecimal pct = l.discountAmount().multiply(BigDecimal.valueOf(100)).divide(gross, 2, RoundingMode.HALF_UP);
             x.append("<cac:AllowanceCharge><cbc:ID>1</cbc:ID><cbc:ChargeIndicator>false</cbc:ChargeIndicator>")
@@ -222,7 +285,7 @@ public final class DianInvoiceXmlBuilder {
          .append("</cbc:ID></cac:StandardItemIdentification></cac:Item>")
          .append("<cac:Price><cbc:PriceAmount currencyID=\"").append(cur).append("\">").append(amt(l.unitPrice())).append("</cbc:PriceAmount>")
          .append("<cbc:BaseQuantity unitCode=\"").append(esc(l.unitCode())).append("\">").append(qty(l.quantity())).append("</cbc:BaseQuantity></cac:Price>")
-         .append("</cac:InvoiceLine>");
+         .append("</cac:").append(tag).append(">");
         return x.toString();
     }
 

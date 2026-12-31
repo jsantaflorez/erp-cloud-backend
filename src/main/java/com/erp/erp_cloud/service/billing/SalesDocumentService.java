@@ -87,11 +87,20 @@ public class SalesDocumentService extends TenantAwareService {
         if (req.kind() == SalesDocumentKind.FV && req.referencedDocumentId() != null) {
             throw fail("Una factura no referencia otro documento.", "SALES_REFERENCE_NOT_ALLOWED");
         }
-        if (req.referencedDocumentId() != null) {
-            SalesDocument ref = documents.findByIdAndCompanyId(req.referencedDocumentId(), companyId)
-                    .orElseThrow(() -> fail("El documento referenciado no existe en esta empresa.", "SALES_REFERENCE_NOT_FOUND"));
-            if (ref.getStatus() == SalesDocumentStatus.DRAFT || ref.getKind() != SalesDocumentKind.FV) {
-                throw fail("Una nota solo puede referenciar una factura emitida.", "SALES_REFERENCE_INVALID");
+        boolean note = req.kind() == SalesDocumentKind.NC || req.kind() == SalesDocumentKind.ND;
+        SalesDocument ref = null;
+        if (note) {
+            // Notes always refer to an invoice the DIAN accepted (CustomizationID 20/30); notes without a reference
+            // (22/32) are out of scope.
+            if (req.referencedDocumentId() == null) {
+                throw fail("Una nota debe referenciar la factura que corrige.", "SALES_REFERENCE_REQUIRED");
+            }
+            if (!CorrectionConcepts.isValid(req.kind(), req.correctionConceptCode())) {
+                throw fail("Seleccione el concepto de correccion de la nota.", "SALES_CORRECTION_CONCEPT_INVALID");
+            }
+            ref = acceptedInvoice(req.referencedDocumentId(), companyId);
+            if (!ref.getCustomerId().equals(req.customerId())) {
+                throw fail("El cliente de la nota debe ser el mismo de la factura.", "SALES_REFERENCE_CUSTOMER_MISMATCH");
             }
         }
         if (req.lines() == null || req.lines().isEmpty()) {
@@ -110,6 +119,9 @@ public class SalesDocumentService extends TenantAwareService {
             }
             if (l.unitPrice() == null || l.unitPrice().signum() < 0) {
                 throw fail("El precio de la linea " + no + " no es valido.", "SALES_LINE_PRICE_INVALID");
+            }
+            if (note && l.discountAmount() != null && l.discountAmount().signum() > 0) {
+                throw fail("Las notas no llevan descuento por linea: registre el valor neto.", "SALES_NOTE_DISCOUNT_NOT_ALLOWED");
             }
             List<Long> taxIds = l.taxIds() != null ? l.taxIds()
                     : (product != null && product.getDefaultTaxId() != null ? List.of(product.getDefaultTaxId()) : List.of());
@@ -156,6 +168,9 @@ public class SalesDocumentService extends TenantAwareService {
         if (calc.payableAmount().signum() <= 0) {
             throw fail("El total del documento debe ser mayor que cero.", "SALES_TOTAL_NOT_POSITIVE");
         }
+        if (note) {
+            checkNoteLimit(companyId, doc.getId(), req.kind(), ref, calc.payableAmount(), req.correctionConceptCode());
+        }
 
         // Header + totals.
         doc.setCompanyId(companyId);
@@ -166,7 +181,7 @@ public class SalesDocumentService extends TenantAwareService {
         doc.setDueDate(req.dueDate());
         doc.setNotes(req.notes());
         doc.setReferencedDocumentId(req.referencedDocumentId());
-        doc.setCorrectionConceptCode(req.correctionConceptCode());
+        doc.setCorrectionConceptCode(note ? req.correctionConceptCode().trim() : null);
         doc.setLineExtensionAmount(calc.lineExtensionAmount());
         doc.setTaxExclusiveAmount(calc.taxExclusiveAmount());
         doc.setTaxTotal(calc.taxTotal());
@@ -235,6 +250,11 @@ public class SalesDocumentService extends TenantAwareService {
         if (doc.getPayableAmount() == null || doc.getPayableAmount().signum() <= 0) {
             throw fail("El total del documento debe ser mayor que cero.", "SALES_TOTAL_NOT_POSITIVE");
         }
+        if (doc.getKind() == SalesDocumentKind.NC || doc.getKind() == SalesDocumentKind.ND) {
+            // Checked again here: another note of the same invoice may have been issued after this draft was saved.
+            SalesDocument ref = acceptedInvoice(doc.getReferencedDocumentId(), companyId);
+            checkNoteLimit(companyId, doc.getId(), doc.getKind(), ref, doc.getPayableAmount(), doc.getCorrectionConceptCode());
+        }
         LocalDateTime now = LocalDateTime.now(BOGOTA);
         NumberingService.Assignment a = numbering.assignNext(companyId, doc.getKind(), prefix, now.toLocalDate());
         doc.setResolutionId(a.resolutionId());
@@ -243,6 +263,55 @@ public class SalesDocumentService extends TenantAwareService {
         doc.setIssueAt(now);
         doc.setStatus(SalesDocumentStatus.ISSUED);
         return documents.saveAndFlush(doc);
+    }
+
+    /** Lines of a document of the company with the ids of their taxes. */
+    @Transactional(readOnly = true)
+    public List<com.erp.erp_cloud.dto.billing.SalesDocumentViews.LineView> lines(Long documentId) {
+        Long companyId = currentTenantId();
+        documents.findByIdAndCompanyId(documentId, companyId)
+                .orElseThrow(() -> fail("Documento no encontrado.", "SALES_DOCUMENT_NOT_FOUND"));
+        List<SalesDocumentLine> docLines = lines.findByCompanyIdAndDocumentIdOrderByLineNoAsc(companyId, documentId);
+        java.util.Map<Long, List<Long>> taxIds = new java.util.HashMap<>();
+        if (!docLines.isEmpty()) {
+            for (SalesDocumentLineTax t : lineTaxes.findByCompanyIdAndLineIdIn(companyId, docLines.stream().map(SalesDocumentLine::getId).toList())) {
+                if (t.getTaxId() != null) taxIds.computeIfAbsent(t.getLineId(), k -> new ArrayList<>()).add(t.getTaxId());
+            }
+        }
+        return docLines.stream().map(l -> new com.erp.erp_cloud.dto.billing.SalesDocumentViews.LineView(l.getLineNo(),
+                l.getProductId(), l.getDescription(), l.getUnitCode(), l.getQuantity(), l.getUnitPrice(),
+                l.getDiscountAmount(), l.getLineExtensionAmount(), taxIds.getOrDefault(l.getId(), List.of()))).toList();
+    }
+
+    private SalesDocument acceptedInvoice(Long invoiceId, Long companyId) {
+        SalesDocument ref = invoiceId == null ? null : documents.findByIdAndCompanyId(invoiceId, companyId)
+                .orElseThrow(() -> fail("El documento referenciado no existe en esta empresa.", "SALES_REFERENCE_NOT_FOUND"));
+        if (ref == null || ref.getKind() != SalesDocumentKind.FV) {
+            throw fail("Una nota solo puede referenciar una factura.", "SALES_REFERENCE_INVALID");
+        }
+        if (ref.getStatus() != SalesDocumentStatus.ACCEPTED) {
+            throw fail("La factura de referencia no esta aceptada por la DIAN.", "SALES_REFERENCE_NOT_ACCEPTED");
+        }
+        return ref;
+    }
+
+    /**
+     * Credit notes of an invoice cannot add up to more than the invoice plus its debit notes; an annulment
+     * (concept 2) must be for the whole remaining balance. Drafts do not count.
+     */
+    private void checkNoteLimit(Long companyId, Long selfId, SalesDocumentKind kind, SalesDocument ref,
+                                BigDecimal amount, String concept) {
+        if (kind != SalesDocumentKind.NC) return;
+        long self = selfId == null ? -1L : selfId;
+        BigDecimal credits = documents.sumNotes(companyId, ref.getId(), SalesDocumentKind.NC, SalesDocumentStatus.DRAFT, self);
+        BigDecimal debits = documents.sumNotes(companyId, ref.getId(), SalesDocumentKind.ND, SalesDocumentStatus.DRAFT, self);
+        BigDecimal available = ref.getPayableAmount().add(debits).subtract(credits);
+        if (amount.compareTo(available) > 0) {
+            throw fail("La nota credito supera el saldo de la factura (" + available.toPlainString() + ").", "SALES_NOTE_EXCEEDS_INVOICE");
+        }
+        if (CorrectionConcepts.NC_ANNULMENT.equals(concept == null ? null : concept.trim()) && amount.compareTo(available) != 0) {
+            throw fail("Una anulacion debe ser por el saldo completo de la factura (" + available.toPlainString() + ").", "SALES_ANNULMENT_NOT_FULL");
+        }
     }
 
     private Tax tax(Long taxId, Long companyId) {

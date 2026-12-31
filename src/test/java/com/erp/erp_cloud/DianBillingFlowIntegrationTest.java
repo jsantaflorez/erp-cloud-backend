@@ -118,6 +118,7 @@ class DianBillingFlowIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DianBillingService billing;
     @Autowired private TestSetService testSet;
+    @Autowired private com.erp.erp_cloud.service.billing.SalesDocumentService sales;
     @Autowired private SalesDocumentRepository documents;
     @PersistenceContext private EntityManager em;
 
@@ -234,6 +235,40 @@ class DianBillingFlowIntegrationTest {
         assertThat(testSet.summary().available()).isFalse();
         assertThatThrownBy(() -> testSet.createAndSend(new TestSetDtos.InvoiceRequest(customer, null, null, java.math.BigDecimal.TEN)))
                 .hasMessageContaining("solo esta disponible");
+    }
+
+    @Test
+    @DisplayName("Nota credito sobre una factura aceptada: CUDE con el PIN, CreditNote con la referencia y envio al set")
+    void creditNoteFlow() throws Exception {
+        long[] ids = setUpCompanyWithInvoice();
+        long company = ids[0];
+        TenantContext.setCurrentTenant(company);
+        jdbc.update("UPDATE sales_documents SET status = 'ACCEPTED', cufe_cude = ? WHERE id = ?", "c".repeat(96), ids[1]);
+        jdbc.update("""
+                INSERT INTO numbering_resolutions (company_id, doc_kind, prefix, range_from, range_to, next_no,
+                                                   valid_from, valid_to, status, created_at)
+                VALUES (?, 'NC', 'NC', 1, 1000, 1, '2020-01-01', '2099-12-31', 'ACTIVE', NOW(6))
+                """, company);
+        em.clear();
+        long customer = documents.findById(ids[1]).orElseThrow().getCustomerId();
+
+        SalesDocument draft = sales.saveDraft(new com.erp.erp_cloud.dto.billing.SalesDraftRequest(null,
+                com.erp.erp_cloud.enums.SalesDocumentKind.NC, customer, "1", "10", null, "Devolucion parcial", ids[1], "1",
+                List.of(new com.erp.erp_cloud.dto.billing.SalesDraftRequest.Line(null, "Servicio devuelto", null,
+                        java.math.BigDecimal.ONE, new java.math.BigDecimal("50000"), null, null, List.of())), List.of()));
+        sales.issue(draft.getId(), "");
+        SalesDocument signed = billing.sign(draft.getId());
+        assertThat(signed.getXmlFileName()).startsWith("nc");
+        String xml = Files.readString(FILES.resolve(signed.getSignedXmlObject()), StandardCharsets.UTF_8);
+        assertThat(DianXmlSigner.verify(xml)).isTrue();
+        assertThat(xml).contains("<CreditNote ").contains("<cbc:CustomizationID>20</cbc:CustomizationID>")
+                .contains("schemeName=\"CUDE-SHA384\">" + signed.getCufeCude())
+                .contains("<cbc:ReferenceID>SETP990000010</cbc:ReferenceID>").contains("<cbc:ResponseCode>1</cbc:ResponseCode>")
+                .contains("c".repeat(96)).doesNotContain("InvoiceControl");
+
+        DianSubmission sent = billing.send(draft.getId());
+        assertThat(sent.getOperation()).isEqualTo(DianOperation.SEND_TEST_SET);
+        assertThat(sent.getOutcome()).isEqualTo(DianOutcome.IN_PROCESS);
     }
 
     // ------------------------------------------------------------------ fixtures

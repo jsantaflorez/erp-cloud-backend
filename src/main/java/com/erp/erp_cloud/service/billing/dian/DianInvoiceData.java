@@ -34,7 +34,33 @@ public record DianInvoiceData(
         List<Line> lines,
         BigDecimal lineExtensionAmount,
         BigDecimal taxExclusiveAmount,
-        BigDecimal payableAmount) {
+        BigDecimal payableAmount,
+        com.erp.erp_cloud.enums.SalesDocumentKind kind,
+        Reference reference) {
+
+    /** Invoice (FV) without reference: the original constructor. */
+    public DianInvoiceData(boolean production, String softwareId, String softwarePin, String technicalKey,
+                           Resolution resolution, String prefix, long number, LocalDate issueDate, LocalTime issueTime,
+                           LocalDate dueDate, String paymentForm, String paymentMeansCode, String currency, String note,
+                           Party supplier, Party customer, List<Line> lines, BigDecimal lineExtensionAmount,
+                           BigDecimal taxExclusiveAmount, BigDecimal payableAmount) {
+        this(production, softwareId, softwarePin, technicalKey, resolution, prefix, number, issueDate, issueTime, dueDate,
+                paymentForm, paymentMeansCode, currency, note, supplier, customer, lines, lineExtensionAmount,
+                taxExclusiveAmount, payableAmount, com.erp.erp_cloud.enums.SalesDocumentKind.FV, null);
+    }
+
+    public boolean isNote() {
+        return kind == com.erp.erp_cloud.enums.SalesDocumentKind.NC || kind == com.erp.erp_cloud.enums.SalesDocumentKind.ND;
+    }
+
+    /**
+     * Invoice a credit/debit note refers to (cac:BillingReference) and why (cac:DiscrepancyResponse).
+     *
+     * @param number      prefix + number of the invoice
+     * @param cufe        CUFE of the invoice
+     * @param conceptCode concepto de correccion (13.2.7.4 NC, 13.2.7.5 ND)
+     */
+    public record Reference(String number, String cufe, LocalDate issueDate, String conceptCode, String description) {}
 
     /** Numbering resolution printed in sts:InvoiceControl. */
     public record Resolution(String number, LocalDate validFrom, LocalDate validTo, long rangeFrom, long rangeTo) {}

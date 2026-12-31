@@ -104,6 +104,12 @@ public class SalesDocumentController {
         return ResponseEntity.ok(new ApiResponse<>("Consultado", true, SubmissionView.of(billing.refreshStatus(id))));
     }
 
+    @GetMapping("/{id}/lines")
+    @Operation(summary = "Lineas del documento con sus impuestos (p. ej. para iniciar una nota credito o debito)")
+    public ResponseEntity<ApiResponse<List<com.erp.erp_cloud.dto.billing.SalesDocumentViews.LineView>>> lines(@PathVariable Long id) {
+        return ResponseEntity.ok(new ApiResponse<>("OK", true, sales.lines(id)));
+    }
+
     @GetMapping("/{id}/submissions")
     @Operation(summary = "Intentos de envio y consulta a la DIAN del documento")
     public ResponseEntity<ApiResponse<List<SubmissionView>>> submissions(@PathVariable Long id) {
